@@ -75,7 +75,8 @@ const composite = `
   vec3 shafts(float noise) {
     if (visibility <= .001) return vec3(0.);
     vec2 delta = star - vUv;
-    vec2 dir = delta * vec2(texel.y / texel.x, 1.);
+    float aspect = clamp(texel.y / max(texel.x, .00001), .5, 2.1);
+    vec2 dir = delta * vec2(aspect, 1.);
     float angle = atan(dir.y, dir.x + .00001);
     float rays = .72 + .16 * sin(angle * 19. + time * .38) + .12 * cos(31. * angle - time * .21);
     vec3 sum = vec3(0.);
@@ -91,12 +92,14 @@ const composite = `
   }
   void main() {
     vec2 p = vUv - .5;
-    float r2 = dot(p,p);
-    vec2 offset = p * (.0014 + .013 * shock) * (1. + r2);
+    float aspect = texel.y / max(texel.x, .00001);
+    vec2 vp = vec2(p.x * min(1., 2.05 / max(aspect, 1.)), p.y);
+    float r2 = dot(vp, vp);
+    vec2 offset = vp * (.0014 + .013 * shock) * (1. + r2);
     vec3 c = vec3(texture2D(source,vUv+offset).r, texture2D(source,vUv).g, texture2D(source,vUv-offset).b);
     float noise = grain(gl_FragCoord.xy);
     c += texture2D(bloom,vUv).rgb * strength + texture2D(flare,vUv).rgb * .37 + shafts(noise);
-    c *= exposure * (1. - .54 * smoothstep(.045,.56,r2));
+    c *= exposure * (1. - .48 * smoothstep(.05,.58,r2));
     c *= mix(vec3(.98,.99,1.055),vec3(1.045,1.012,.96),smoothstep(.1,1.2,max(c.r,max(c.g,c.b))));
     c = aces(max(c,vec3(0.)));
     c = mix(c * 12.92, 1.055 * pow(c, vec3(1./2.4)) - .055, step(vec3(.0031308), c));

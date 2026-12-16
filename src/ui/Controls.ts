@@ -1,9 +1,23 @@
+import {
+  COMMUNITY_CONFIG,
+  loadCustomQrs,
+  saveCustomQrs,
+  type CustomQrStore,
+} from '../config/community';
 import { QUALITY_PRESETS, THEME_MAP, THEMES } from '../config/themes';
 import type { ExperienceAPI, SoundEngineAPI } from '../contracts';
 import type { HandController } from '../interaction/HandController';
 import { PhotoStore, resetBlessing, saveBlessing } from '../storage/PhotoStore';
 import type { ShareService } from '../storage/ShareService';
-import type { BlessingConfig, PhotoItem, QualityLevel, SceneMode, ThemeId } from '../types';
+import type {
+  BlessingConfig,
+  DisplayLayoutMode,
+  EffectiveDisplayLayout,
+  PhotoItem,
+  QualityLevel,
+  SceneMode,
+  ThemeId,
+} from '../types';
 import type { BlessingFinale } from './BlessingFinale';
 
 export interface ControlsDeps {
@@ -28,7 +42,10 @@ export class Controls {
   private toastTimer: number | null = null;
   private currentShareUrl = '';
   private hudHidden = false;
+  private immersivePseudoFullscreen = false;
   private greetingBackup = '';
+  private customQrs: CustomQrStore = loadCustomQrs();
+  private activeCommunityTab: 'group' | 'tip' = 'group';
 
   // Cached DOM references (matching index.html 100%)
   private readonly greetingEl = document.getElementById('greeting');
@@ -37,6 +54,8 @@ export class Controls {
   // Top-right rail
   private readonly btnSound = document.getElementById('btn-sound') as HTMLButtonElement | null;
   private readonly btnCinema = document.getElementById('btn-cinema') as HTMLButtonElement | null;
+  private readonly btnLayout = document.getElementById('btn-layout') as HTMLButtonElement | null;
+  private readonly btnFullscreenRail = document.getElementById('btn-fullscreen-rail') as HTMLButtonElement | null;
   private readonly btnScreenshot = document.getElementById('btn-screenshot') as HTMLButtonElement | null;
   private readonly btnHudToggle = document.getElementById('btn-hud-toggle') as HTMLButtonElement | null;
 
@@ -53,9 +72,24 @@ export class Controls {
   private readonly photoBadge = document.getElementById('photo-badge');
   private readonly btnBlessing = document.getElementById('btn-blessing') as HTMLButtonElement | null;
   private readonly btnShare = document.getElementById('btn-share') as HTMLButtonElement | null;
+  private readonly btnCommunity = document.getElementById('btn-community') as HTMLButtonElement | null;
+  private readonly btnTip = document.getElementById('btn-tip') as HTMLButtonElement | null;
   private readonly btnMusicNext = document.getElementById('btn-music-next') as HTMLButtonElement | null;
   private readonly btnReset = document.getElementById('btn-reset') as HTMLButtonElement | null;
   private readonly btnFull = document.getElementById('btn-full') as HTMLButtonElement | null;
+
+  // Li Auto Dual-Screen Co-Pilot Wing
+  private readonly liautoWing = document.getElementById('liauto-passenger-panel');
+  private readonly btnLiautoCollapse = document.getElementById('btn-liauto-collapse') as HTMLButtonElement | null;
+  private readonly btnLiautoRestore = document.getElementById('btn-liauto-restore') as HTMLButtonElement | null;
+  private readonly liautoTo = document.getElementById('liauto-to');
+  private readonly liautoLines = document.getElementById('liauto-lines');
+  private readonly liautoSender = document.getElementById('liauto-sender');
+  private readonly liautoThemePill = document.getElementById('liauto-theme-pill');
+  private readonly btnLiautoFireworks = document.getElementById('btn-liauto-fireworks') as HTMLButtonElement | null;
+  private readonly btnLiautoNebula = document.getElementById('btn-liauto-nebula') as HTMLButtonElement | null;
+  private readonly btnLiautoMusic = document.getElementById('btn-liauto-music') as HTMLButtonElement | null;
+  private readonly btnLiautoCommunity = document.getElementById('btn-liauto-community') as HTMLButtonElement | null;
 
   // Photo Modal
   private readonly photoModal = document.getElementById('photo-modal');
@@ -86,6 +120,38 @@ export class Controls {
   private readonly shareMetaSummary = document.getElementById('share-meta-summary');
   private readonly btnCopyLink = document.getElementById('btn-copy-link') as HTMLButtonElement | null;
   private readonly btnDownloadPoster = document.getElementById('btn-download-poster') as HTMLButtonElement | null;
+
+  // Community & Tip QR Modal
+  private readonly communityModal = document.getElementById('community-modal');
+  private readonly btnCommunityClose = document.getElementById('btn-community-close') as HTMLButtonElement | null;
+  private readonly tabCommunityGroup = document.getElementById('tab-community-group') as HTMLButtonElement | null;
+  private readonly tabCommunityTip = document.getElementById('tab-community-tip') as HTMLButtonElement | null;
+  private readonly panelCommunityGroup = document.getElementById('panel-community-group');
+  private readonly panelCommunityTip = document.getElementById('panel-community-tip');
+  private readonly communityGroupTitle = document.getElementById('community-group-title');
+  private readonly communityGroupSubtitle = document.getElementById('community-group-subtitle');
+  private readonly communityGroupNotice = document.getElementById('community-group-notice');
+  private readonly communityTipTitle = document.getElementById('community-tip-title');
+  private readonly communityTipSubtitle = document.getElementById('community-tip-subtitle');
+  private readonly linkCommunityRepo = document.getElementById('link-community-repo') as HTMLAnchorElement | null;
+  private readonly inputQrGroup = document.getElementById('input-qr-group') as HTMLInputElement | null;
+  private readonly inputQrWechat = document.getElementById('input-qr-wechat') as HTMLInputElement | null;
+  private readonly inputQrAlipay = document.getElementById('input-qr-alipay') as HTMLInputElement | null;
+  private readonly imgQrGroup = document.getElementById('img-qr-group') as HTMLImageElement | null;
+  private readonly canvasQrGroup = document.getElementById('canvas-qr-group') as HTMLCanvasElement | null;
+  private readonly badgeQrGroup = document.getElementById('badge-qr-group');
+  private readonly imgQrWechat = document.getElementById('img-qr-wechat') as HTMLImageElement | null;
+  private readonly canvasQrWechat = document.getElementById('canvas-qr-wechat') as HTMLCanvasElement | null;
+  private readonly badgeQrWechat = document.getElementById('badge-qr-wechat');
+  private readonly imgQrAlipay = document.getElementById('img-qr-alipay') as HTMLImageElement | null;
+  private readonly canvasQrAlipay = document.getElementById('canvas-qr-alipay') as HTMLCanvasElement | null;
+  private readonly badgeQrAlipay = document.getElementById('badge-qr-alipay');
+  private readonly btnUploadQrGroup = document.getElementById('btn-upload-qr-group') as HTMLButtonElement | null;
+  private readonly btnResetQrGroup = document.getElementById('btn-reset-qr-group') as HTMLButtonElement | null;
+  private readonly btnUploadQrWechat = document.getElementById('btn-upload-qr-wechat') as HTMLButtonElement | null;
+  private readonly btnResetQrWechat = document.getElementById('btn-reset-qr-wechat') as HTMLButtonElement | null;
+  private readonly btnUploadQrAlipay = document.getElementById('btn-upload-qr-alipay') as HTMLButtonElement | null;
+  private readonly btnResetQrAlipay = document.getElementById('btn-reset-qr-alipay') as HTMLButtonElement | null;
 
   constructor(deps: ControlsDeps) {
     this.deps = deps;
@@ -150,6 +216,23 @@ export class Controls {
     this.btnSound.setAttribute('aria-pressed', String(active));
   }
 
+  public syncDisplayLayout(mode: DisplayLayoutMode, effective: EffectiveDisplayLayout): void {
+    const isWide = effective !== 'standard';
+    this.btnLayout?.classList.toggle('active', isWide);
+    this.btnLayout?.setAttribute('aria-pressed', String(isWide));
+
+    const labelMap: Record<EffectiveDisplayLayout, string> = {
+      standard: '标准视口',
+      ultrawide: '带鱼屏全景',
+      'liauto-dual': '理想双联屏',
+    };
+    if (this.btnLayout) {
+      const prefix = mode === 'auto' ? '自动 · ' : '';
+      this.btnLayout.dataset.tooltip = `${prefix}${labelMap[effective]}`;
+    }
+    this.syncLiautoWingContent();
+  }
+
   public dispose(): void {
     this.abortController.abort();
     if (this.toastTimer !== null) {
@@ -170,7 +253,13 @@ export class Controls {
     this.syncSoundState();
     this.syncRotateUI(this.deps.experience.isAutoRotate());
     this.syncCinemaUI(this.deps.experience.isCinemaMode());
+    this.syncDisplayLayout(
+      this.deps.experience.getDisplayLayout(),
+      this.deps.experience.getEffectiveDisplayLayout()
+    );
     this.syncCamUI(this.deps.handController.isActive());
+    this.hydrateCommunityText();
+    this.syncLiautoWingContent();
 
     if (this.selectQuality) {
       this.selectQuality.value = this.deps.experience.getQuality();
@@ -251,6 +340,8 @@ export class Controls {
     // 2. Top-Right Quick Rail
     this.btnSound?.addEventListener('click', () => void this.handleToggleSound(), { signal });
     this.btnCinema?.addEventListener('click', () => this.handleToggleCinema(), { signal });
+    this.btnLayout?.addEventListener('click', () => this.handleCycleDisplayLayout(), { signal });
+    this.btnFullscreenRail?.addEventListener('click', () => void this.handleToggleFullscreen(), { signal });
     this.btnScreenshot?.addEventListener('click', () => this.handleScreenshot(), { signal });
     this.btnHudToggle?.addEventListener('click', () => this.handleToggleHud(), { signal });
 
@@ -269,9 +360,11 @@ export class Controls {
         const themeId = target.dataset.theme as ThemeId | undefined;
         if (!themeId || !(themeId in THEME_MAP)) return;
 
+        this.deps.blessingFinale.hide();
         this.deps.experience.setTheme(themeId);
         this.deps.sound.playThemeChime();
         this.syncThemeUI(themeId);
+        this.syncLiautoWingContent();
         const palette = THEME_MAP[themeId];
         this.showToast(`光影主题已切换：${palette.name} · ${palette.englishName}`);
       },
@@ -313,9 +406,37 @@ export class Controls {
     this.btnPhotos?.addEventListener('click', () => this.openPhotoModal(), { signal });
     this.btnBlessing?.addEventListener('click', () => this.openBlessingModal(), { signal });
     this.btnShare?.addEventListener('click', () => void this.openShareModal(), { signal });
+    this.btnCommunity?.addEventListener('click', () => void this.openCommunityModal('group'), { signal });
+    this.btnTip?.addEventListener('click', () => void this.openCommunityModal('tip'), { signal });
     this.btnMusicNext?.addEventListener('click', () => void this.handleNextTrack(), { signal });
     this.btnReset?.addEventListener('click', () => this.handleResetCamera(), { signal });
     this.btnFull?.addEventListener('click', () => void this.handleToggleFullscreen(), { signal });
+
+    // 6.5 Li Auto Co-Pilot Wing Quick Actions
+    this.btnLiautoCollapse?.addEventListener(
+      'click',
+      () => {
+        this.liautoWing?.classList.add('collapsed');
+        this.btnLiautoRestore?.classList.remove('hidden');
+      },
+      { signal }
+    );
+    this.btnLiautoRestore?.addEventListener(
+      'click',
+      () => {
+        this.liautoWing?.classList.remove('collapsed');
+        this.btnLiautoRestore?.classList.add('hidden');
+      },
+      { signal }
+    );
+    this.btnLiautoFireworks?.addEventListener('click', () => this.handleToggleFireworks(), { signal });
+    this.btnLiautoNebula?.addEventListener('click', () => this.handleToggleMode(), { signal });
+    this.btnLiautoMusic?.addEventListener('click', () => void this.handleNextTrack(), { signal });
+    this.btnLiautoCommunity?.addEventListener(
+      'click',
+      () => void this.openCommunityModal('group'),
+      { signal }
+    );
 
     // 7. Photo Modal Events
     this.btnPhotoClose?.addEventListener('click', () => this.closeModal(this.photoModal), { signal });
@@ -442,16 +563,28 @@ export class Controls {
     this.btnCopyLink?.addEventListener('click', () => void this.handleCopyShareLink(), { signal });
     this.btnDownloadPoster?.addEventListener('click', () => void this.handleDownloadPoster(), { signal });
 
+    // 9.5 Community & Tip QR Modal Events
+    this.btnCommunityClose?.addEventListener('click', () => this.closeModal(this.communityModal), { signal });
+    this.bindBackdropClose(this.communityModal, signal);
+    this.tabCommunityGroup?.addEventListener('click', () => this.switchCommunityTab('group'), { signal });
+    this.tabCommunityTip?.addEventListener('click', () => this.switchCommunityTab('tip'), { signal });
+
+    this.btnUploadQrGroup?.addEventListener('click', () => this.inputQrGroup?.click(), { signal });
+    this.btnUploadQrWechat?.addEventListener('click', () => this.inputQrWechat?.click(), { signal });
+    this.btnUploadQrAlipay?.addEventListener('click', () => this.inputQrAlipay?.click(), { signal });
+
+    this.inputQrGroup?.addEventListener('change', () => void this.handleQrFileUpload('group', this.inputQrGroup), { signal });
+    this.inputQrWechat?.addEventListener('change', () => void this.handleQrFileUpload('wechat', this.inputQrWechat), { signal });
+    this.inputQrAlipay?.addEventListener('change', () => void this.handleQrFileUpload('alipay', this.inputQrAlipay), { signal });
+
+    this.btnResetQrGroup?.addEventListener('click', () => void this.handleResetCustomQr('group'), { signal });
+    this.btnResetQrWechat?.addEventListener('click', () => void this.handleResetCustomQr('wechat'), { signal });
+    this.btnResetQrAlipay?.addEventListener('click', () => void this.handleResetCustomQr('alipay'), { signal });
+
     // 10. Fullscreen & Keyboard Shortcuts
-    document.addEventListener(
-      'fullscreenchange',
-      () => {
-        const isFull = Boolean(document.fullscreenElement);
-        this.btnFull?.classList.toggle('active', isFull);
-        this.btnFull?.setAttribute('aria-pressed', String(isFull));
-      },
-      { signal }
-    );
+    const syncFs = () => this.syncFullscreenUI();
+    document.addEventListener('fullscreenchange', syncFs, { signal });
+    document.addEventListener('webkitfullscreenchange', syncFs as EventListener, { signal });
 
     window.addEventListener('keydown', (e) => this.handleKeydown(e), { signal });
   }
@@ -490,6 +623,7 @@ export class Controls {
     if (this.greetingEl) {
       this.greetingEl.textContent = this.blessing.greetingTitle;
     }
+    this.syncLiautoWingContent();
     this.deps.onBlessingChange(this.blessing);
   }
 
@@ -590,16 +724,88 @@ export class Controls {
     this.showToast('镜头视角已归位');
   }
 
+  private handleCycleDisplayLayout(): void {
+    const mode = this.deps.experience.cycleDisplayLayout();
+    const effective = this.deps.experience.getEffectiveDisplayLayout();
+    this.syncDisplayLayout(mode, effective);
+    this.deps.sound.playSparkChime(0.15);
+
+    const toastMap: Record<DisplayLayoutMode, string> = {
+      auto: `视口模式：智能自适应（当前 ${effective === 'liauto-dual' ? '理想双联屏' : effective === 'ultrawide' ? '带鱼屏全景' : '标准视口'}）`,
+      ultrawide: '视口模式：21:9 / 32:9 带鱼屏全景展开',
+      'liauto-dual': '视口模式：理想汽车双联屏（左树右副驾礼遇，自动避开中缝）',
+      standard: '视口模式：标准 16:9 居中视口',
+    };
+    this.showToast(toastMap[mode], 3400);
+  }
+
+  private isNativeFullscreen(): boolean {
+    const doc = document as Document & { webkitFullscreenElement?: Element | null };
+    return Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+  }
+
+  private syncFullscreenUI(): void {
+    const isFull = this.isNativeFullscreen() || this.immersivePseudoFullscreen;
+    document.body.classList.toggle('is-fullscreen', isFull);
+    for (const btn of [this.btnFull, this.btnFullscreenRail]) {
+      btn?.classList.toggle('active', isFull);
+      btn?.setAttribute('aria-pressed', String(isFull));
+    }
+    if (this.btnFullscreenRail) {
+      this.btnFullscreenRail.dataset.tooltip = isFull ? '退出全屏' : '全屏显示';
+    }
+  }
+
   private async handleToggleFullscreen(): Promise<void> {
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const root = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+
     try {
-      if (!document.fullscreenElement) {
-        await document.documentElement.requestFullscreen();
-      } else {
-        await document.exitFullscreen();
+      if (this.isNativeFullscreen()) {
+        if (doc.exitFullscreen) {
+          await doc.exitFullscreen();
+        } else if (doc.webkitExitFullscreen) {
+          await doc.webkitExitFullscreen();
+        }
+        this.immersivePseudoFullscreen = false;
+        this.syncFullscreenUI();
+        this.showToast('已退出全屏显示');
+        return;
+      }
+
+      if (root.requestFullscreen) {
+        await root.requestFullscreen();
+        this.immersivePseudoFullscreen = false;
+        this.syncFullscreenUI();
+        this.showToast('已进入全屏沉浸视界 (Esc 退出)');
+        return;
+      }
+
+      if (root.webkitRequestFullscreen) {
+        await root.webkitRequestFullscreen();
+        this.immersivePseudoFullscreen = false;
+        this.syncFullscreenUI();
+        this.showToast('已进入全屏沉浸视界');
+        return;
       }
     } catch {
-      this.showToast('当前环境不支持全屏切换');
+      // Fallback for iOS Safari / in-car WebViews where native Fullscreen API is restricted
     }
+
+    this.immersivePseudoFullscreen = !this.immersivePseudoFullscreen;
+    document.body.classList.toggle('immersive-fullscreen', this.immersivePseudoFullscreen);
+    if (this.immersivePseudoFullscreen) {
+      window.scrollTo(0, 1);
+      this.showToast('已开启座舱沉浸全屏视图');
+    } else {
+      this.showToast('已退出沉浸全屏视图');
+    }
+    this.syncFullscreenUI();
   }
 
   private syncThemeUI(themeId: ThemeId): void {
@@ -774,6 +980,7 @@ export class Controls {
 
   private openModal(modal: HTMLElement | null): void {
     if (!modal) return;
+    this.deps.blessingFinale.hide();
     this.closeAllModals();
     modal.classList.remove('hidden');
   }
@@ -784,7 +991,7 @@ export class Controls {
 
   private closeAllModals(): boolean {
     let closed = false;
-    for (const modal of [this.photoModal, this.blessingModal, this.shareModal]) {
+    for (const modal of [this.photoModal, this.blessingModal, this.shareModal, this.communityModal]) {
       if (modal && !modal.classList.contains('hidden')) {
         modal.classList.add('hidden');
         closed = true;
@@ -794,9 +1001,178 @@ export class Controls {
   }
 
   private isAnyModalOpen(): boolean {
-    return [this.photoModal, this.blessingModal, this.shareModal].some(
+    return [this.photoModal, this.blessingModal, this.shareModal, this.communityModal].some(
       (m) => m !== null && !m.classList.contains('hidden')
     );
+  }
+
+  private hydrateCommunityText(): void {
+    if (this.communityGroupTitle) this.communityGroupTitle.textContent = COMMUNITY_CONFIG.groupTitle;
+    if (this.communityGroupSubtitle) this.communityGroupSubtitle.textContent = COMMUNITY_CONFIG.groupSubtitle;
+    if (this.communityGroupNotice) this.communityGroupNotice.textContent = COMMUNITY_CONFIG.groupNotice;
+    if (this.communityTipTitle) this.communityTipTitle.textContent = COMMUNITY_CONFIG.tipTitle;
+    if (this.communityTipSubtitle) this.communityTipSubtitle.textContent = COMMUNITY_CONFIG.tipSubtitle;
+    if (this.linkCommunityRepo) this.linkCommunityRepo.href = COMMUNITY_CONFIG.repoUrl;
+  }
+
+  private syncLiautoWingContent(): void {
+    if (this.liautoTo) this.liautoTo.textContent = this.blessing.to;
+    if (this.liautoLines) {
+      this.liautoLines.innerHTML = '';
+      for (const line of this.blessing.lines) {
+        const p = document.createElement('p');
+        p.textContent = line;
+        this.liautoLines.appendChild(p);
+      }
+    }
+    if (this.liautoSender) {
+      this.liautoSender.textContent = this.blessing.sender ? `— ${this.blessing.sender} —` : '';
+    }
+    if (this.liautoThemePill) {
+      const palette = THEME_MAP[this.deps.experience.getTheme()];
+      this.liautoThemePill.textContent = palette?.name ?? '粉金星河';
+    }
+  }
+
+  private async openCommunityModal(tab: 'group' | 'tip'): Promise<void> {
+    this.switchCommunityTab(tab);
+    this.openModal(this.communityModal);
+    await Promise.all([
+      this.renderQrSlot(
+        'group',
+        this.imgQrGroup,
+        this.canvasQrGroup,
+        this.badgeQrGroup,
+        COMMUNITY_CONFIG.groupQrImage,
+        COMMUNITY_CONFIG.groupFallbackUrl,
+        '开源星穹社区入口'
+      ),
+      this.renderQrSlot(
+        'wechat',
+        this.imgQrWechat,
+        this.canvasQrWechat,
+        this.badgeQrWechat,
+        COMMUNITY_CONFIG.wechatTipImage,
+        COMMUNITY_CONFIG.wechatFallbackUrl,
+        '默认项目主页 · 可上传微信码'
+      ),
+      this.renderQrSlot(
+        'alipay',
+        this.imgQrAlipay,
+        this.canvasQrAlipay,
+        this.badgeQrAlipay,
+        COMMUNITY_CONFIG.alipayTipImage,
+        COMMUNITY_CONFIG.alipayFallbackUrl,
+        '默认项目主页 · 可上传支付宝码'
+      ),
+    ]);
+  }
+
+  private switchCommunityTab(tab: 'group' | 'tip'): void {
+    this.activeCommunityTab = tab;
+    const isGroup = tab === 'group';
+    this.tabCommunityGroup?.classList.toggle('active', isGroup);
+    this.tabCommunityGroup?.setAttribute('aria-selected', String(isGroup));
+    this.tabCommunityTip?.classList.toggle('active', !isGroup);
+    this.tabCommunityTip?.setAttribute('aria-selected', String(!isGroup));
+    this.panelCommunityGroup?.classList.toggle('hidden', !isGroup);
+    this.panelCommunityTip?.classList.toggle('hidden', isGroup);
+  }
+
+  private probeImage(url: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img.naturalWidth > 0);
+      img.onerror = () => resolve(false);
+      img.src = url;
+    });
+  }
+
+  private async renderQrSlot(
+    slot: keyof CustomQrStore,
+    imgEl: HTMLImageElement | null,
+    canvasEl: HTMLCanvasElement | null,
+    badgeEl: HTMLElement | null,
+    staticUrl: string,
+    fallbackUrl: string,
+    fallbackBadge: string
+  ): Promise<void> {
+    if (!imgEl || !canvasEl) return;
+    const visualBox = imgEl.parentElement;
+
+    // 1. User-uploaded custom QR stored locally
+    const customDataUrl = this.customQrs[slot];
+    if (customDataUrl) {
+      imgEl.src = customDataUrl;
+      imgEl.classList.remove('hidden');
+      canvasEl.classList.add('hidden');
+      visualBox?.classList.add('has-photo-qr');
+      if (badgeEl) badgeEl.textContent = '已启用自定义二维码';
+      return;
+    }
+
+    // 2. Static project asset in public/qr/*.png if provided by repo owner
+    const hasStatic = await this.probeImage(staticUrl);
+    if (hasStatic) {
+      imgEl.src = staticUrl;
+      imgEl.classList.remove('hidden');
+      canvasEl.classList.add('hidden');
+      visualBox?.classList.add('has-photo-qr');
+      if (badgeEl) badgeEl.textContent = '官方配置二维码';
+      return;
+    }
+
+    // 3. Fallback: live champagne-gold QR code (zero broken image icon ever)
+    imgEl.classList.add('hidden');
+    canvasEl.classList.remove('hidden');
+    visualBox?.classList.remove('has-photo-qr');
+    try {
+      await this.deps.shareService.renderQrCode(canvasEl, fallbackUrl);
+    } catch {
+      // Ignore canvas render error
+    }
+    if (badgeEl) badgeEl.textContent = fallbackBadge;
+  }
+
+  private async handleQrFileUpload(
+    slot: keyof CustomQrStore,
+    input: HTMLInputElement | null
+  ): Promise<void> {
+    const file = input?.files?.[0];
+    if (!file) return;
+
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error('READ_FAILED'));
+        reader.readAsDataURL(file);
+      });
+
+      this.customQrs = { ...this.customQrs, [slot]: dataUrl };
+      saveCustomQrs(this.customQrs);
+      await this.openCommunityModal(this.activeCommunityTab);
+      this.deps.sound.playSparkChime(0.22);
+      const labels: Record<keyof CustomQrStore, string> = {
+        group: '交流群二维码',
+        wechat: '微信赞赏码',
+        alipay: '支付宝打赏码',
+      };
+      this.showToast(`已更新本地${labels[slot]}`);
+    } catch {
+      this.showToast('图片读取失败，请重试');
+    } finally {
+      if (input) input.value = '';
+    }
+  }
+
+  private async handleResetCustomQr(slot: keyof CustomQrStore): Promise<void> {
+    const next = { ...this.customQrs };
+    delete next[slot];
+    this.customQrs = next;
+    saveCustomQrs(this.customQrs);
+    await this.openCommunityModal(this.activeCommunityTab);
+    this.showToast('已恢复默认二维码');
   }
 
   private isTypingTarget(target: EventTarget | null): boolean {
@@ -869,6 +1245,9 @@ export class Controls {
         break;
       case 'f':
         void this.handleToggleFullscreen();
+        break;
+      case 'w':
+        this.handleCycleDisplayLayout();
         break;
       case 'h':
         this.handleToggleHud();

@@ -8,6 +8,8 @@ import {
 import type { ExperienceAPI, ExperienceCallbacks, SoundEngineAPI } from '../contracts';
 import type {
   BlessingConfig,
+  DisplayLayoutMode,
+  EffectiveDisplayLayout,
   GestureState,
   PhotoItem,
   QualityLevel,
@@ -66,6 +68,10 @@ export class Experience implements ExperienceAPI {
   private morphTarget = 0;
   private autoRotate = true;
   private cinemaMode = false;
+  private displayLayoutMode: DisplayLayoutMode = 'auto';
+  private effectiveLayout: EffectiveDisplayLayout = 'standard';
+  private viewOffsetRatio = 0; // smooth 0 -> 0.22 for Li Auto dual-screen left-screen alignment
+  private wideSpanValue = 1;
 
   private introElapsed = 0;
   private introProgress = 0;
@@ -198,6 +204,7 @@ export class Experience implements ExperienceAPI {
       this.sparkBurst.group
     );
 
+    this.updateDisplayLayout(true);
     this.updateCameraTransform(0, 1);
     this.bindEvents();
     this.startLoop();
@@ -365,7 +372,8 @@ export class Experience implements ExperienceAPI {
     const preset = QUALITY_PRESETS[this.quality];
 
     this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
+    this.updateDisplayLayout(false);
+    this.applyCameraProjection(width, height);
 
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.maxDpr));
     this.renderer.setSize(width, height, false);
@@ -423,6 +431,21 @@ export class Experience implements ExperienceAPI {
     // 4. Audio reactive FFT analysis
     const audio = this.sound.getReactiveData();
 
+    // 4.5 Smooth panoramic & Li Auto dual-screen frustum offset interpolation
+    const targetOffset = this.effectiveLayout === 'liauto-dual' && this.mode === 'tree' ? 0.215 : 0;
+    const targetWideSpan =
+      this.effectiveLayout === 'liauto-dual'
+        ? 1.68
+        : this.effectiveLayout === 'ultrawide'
+          ? 1.42
+          : 1.0;
+    const prevOffset = this.viewOffsetRatio;
+    this.viewOffsetRatio = THREE.MathUtils.damp(this.viewOffsetRatio, targetOffset, 4.2, dt);
+    this.wideSpanValue = THREE.MathUtils.damp(this.wideSpanValue, targetWideSpan, 3.6, dt);
+    if (Math.abs(this.viewOffsetRatio - prevOffset) > 0.0001) {
+      this.applyCameraProjection(Math.max(1, window.innerWidth), Math.max(1, window.innerHeight));
+    }
+
     // 5. Camera choreography & damping
     this.updateCameraTransform(dt, 0);
 
@@ -450,6 +473,7 @@ export class Experience implements ExperienceAPI {
       colors: this.currentColors,
       audio,
       shockwave: this.shockwave,
+      wideSpan: this.wideSpanValue,
     });
 
     this.treeParticles.update({
@@ -690,6 +714,71 @@ export class Experience implements ExperienceAPI {
 
   public isCinemaMode(): boolean {
     return this.cinemaMode;
+  }
+
+  public setDisplayLayout(mode: DisplayLayoutMode): void {
+    this.displayLayoutMode = mode;
+    this.updateDisplayLayout(true);
+  }
+
+  public getDisplayLayout(): DisplayLayoutMode {
+    return this.displayLayoutMode;
+  }
+
+  public getEffectiveDisplayLayout(): EffectiveDisplayLayout {
+    return this.effectiveLayout;
+  }
+
+  public cycleDisplayLayout(): DisplayLayoutMode {
+    const order: DisplayLayoutMode[] = ['auto', 'ultrawide', 'liauto-dual', 'standard'];
+    const idx = order.indexOf(this.displayLayoutMode);
+    const next = order[(idx + 1) % order.length];
+    this.setDisplayLayout(next);
+    return next;
+  }
+
+  private resolveEffectiveLayout(): EffectiveDisplayLayout {
+    if (this.displayLayoutMode !== 'auto') {
+      return this.displayLayoutMode;
+    }
+    const aspect = Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight);
+    if (aspect >= 2.75) return 'liauto-dual';
+    if (aspect >= 2.1) return 'ultrawide';
+    return 'standard';
+  }
+
+  private updateDisplayLayout(notify: boolean): void {
+    const nextEffective = this.resolveEffectiveLayout();
+    const changed = nextEffective !== this.effectiveLayout;
+    this.effectiveLayout = nextEffective;
+
+    document.body.dataset.layout = nextEffective;
+    document.body.classList.toggle('is-ultrawide', nextEffective !== 'standard');
+    document.body.classList.toggle('is-liauto-dual', nextEffective === 'liauto-dual');
+
+    // Optimal FOV for ultrawide displays avoids peripheral edge distortion
+    const desiredFov = nextEffective === 'standard' ? 45 : 41.5;
+    if (this.camera.fov !== desiredFov) {
+      this.camera.fov = desiredFov;
+    }
+    this.applyCameraProjection(Math.max(1, window.innerWidth), Math.max(1, window.innerHeight));
+
+    if (notify || changed) {
+      this.callbacks.onDisplayLayoutChange?.(this.displayLayoutMode, this.effectiveLayout);
+    }
+  }
+
+  private applyCameraProjection(width: number, height: number): void {
+    const w = Math.max(1, width);
+    const h = Math.max(1, height);
+    this.camera.aspect = w / h;
+    if (Math.abs(this.viewOffsetRatio) > 0.0005) {
+      // Shift view frustum right so the Christmas tree centers cleanly in the left half-screen (avoiding Li Auto center bezel!)
+      this.camera.setViewOffset(w, h, w * this.viewOffsetRatio, 0, w, h);
+    } else {
+      this.camera.clearViewOffset();
+    }
+    this.camera.updateProjectionMatrix();
   }
 
   public replayIntro(): void {

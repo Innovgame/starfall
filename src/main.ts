@@ -72,6 +72,9 @@ async function bootstrap(): Promise<void> {
           blessingFinale.hide();
           controls?.syncMode(mode);
         },
+        onDisplayLayoutChange: (mode, effective) => {
+          controls?.syncDisplayLayout(mode, effective);
+        },
         onFireworksStateChange: (active) => {
           if (active) blessingFinale.hide();
           controls?.syncFireworks(active);

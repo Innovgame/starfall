@@ -4,6 +4,10 @@ export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
 
 export type SceneMode = 'tree' | 'nebula';
 
+export type DisplayLayoutMode = 'auto' | 'standard' | 'ultrawide' | 'liauto-dual';
+
+export type EffectiveDisplayLayout = 'standard' | 'ultrawide' | 'liauto-dual';
+
 export type ThemeId =
   | 'rose-gold'
   | 'arctic-aurora'

@@ -3,7 +3,7 @@ import type { AudioReactiveData, QualityPreset, ThemeColorSet } from '../types';
 
 const tau = Math.PI * 2;
 const shared = `
-  uniform float time, intro, morph, energy, shock, pixels, gain;
+  uniform float time, intro, morph, energy, shock, pixels, gain, wideSpan;
   uniform vec3 skyTop, skyBottom, auroraA, auroraB, galaxyBase, star, primary, secondary;
 `;
 const noise = `
@@ -104,7 +104,7 @@ const floorFragment = `${shared}${noise}
     float pool = exp(-r*r*.05);
     vec3 color = galaxyBase * (.012 + .073*pool + ripple*.052*exp(-.13*r));
     color += secondary * (.058*specular + .092*exp(-r*.72) + .55*ring);
-    color *= (1.-smoothstep(9.,21.9,r)) * (1.-.96*morph);
+    color *= (1.-smoothstep(9.*wideSpan,21.9*wideSpan,r)) * (1.-.96*morph);
     gl_FragColor = vec4(color,1.);
   }`;
 
@@ -121,10 +121,10 @@ const pointVertex = `${shared}
     float diameter;
     bokeh = 0.;
     #ifdef POOL
-      float r = .22 + 15.*pow(p.x,1.55);
+      float r = .22 + 15.*wideSpan*pow(p.x,1.55);
       float a = p.y + 1.72*log(r) + .45*time/(1.+.17*r);
       p = vec3(r*cos(a),-6.+.08*seed+.07*sin(a*3.+time)*seed,r*sin(a));
-      float fade = (1.-smoothstep(5.,15.,r)) * (1.-morph);
+      float fade = (1.-smoothstep(5.*wideSpan,15.*wideSpan,r)) * (1.-morph);
       glow = mix(galaxyBase,secondary,seed*seed) * (.135 + 1.1*twinkle) * gain * fade;
       diameter = .026 + .078*seed;
     #elif defined(STARS)
@@ -135,7 +135,7 @@ const pointVertex = `${shared}
       diameter = .105 + .46*pow(seed,4.);
     #else
       float y = mod(34.*p.y - time*(.59 + fract(seed*17.)*.95),34.) - 8.;
-      float r = 33.*sqrt(p.x);
+      float r = 33.*wideSpan*sqrt(p.x);
       float a = seed*6.283185;
       p = vec3(cos(a)*r + 1.2*sin(time*.44+y*.34+a),y,sin(a)*r + .9*cos(phase*.41+y*.33));
       glow = mix(vec3(.68,.81,1.),star,seed) * (.115+.38*twinkle) * smoothstep(-7.,-5.8,y) * (1.-.79*morph);
@@ -206,7 +206,7 @@ export class EnvironmentStage {
   private readonly particles = new Map<Cloud, THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>>();
   private readonly uniforms = {
     time: { value: 0 }, intro: { value: 0 }, morph: { value: 0 }, energy: { value: 0 }, shock: { value: 0 },
-    pixels: { value: 720 }, gain: { value: 1 }, skyTop: { value: new THREE.Color() }, skyBottom: { value: new THREE.Color() },
+    pixels: { value: 720 }, gain: { value: 1 }, wideSpan: { value: 1 }, skyTop: { value: new THREE.Color() }, skyBottom: { value: new THREE.Color() },
     auroraA: { value: new THREE.Color() }, auroraB: { value: new THREE.Color() }, galaxyBase: { value: new THREE.Color() },
     star: { value: new THREE.Color() }, primary: { value: new THREE.Color() }, secondary: { value: new THREE.Color() },
   };
@@ -230,7 +230,7 @@ export class EnvironmentStage {
       aurora.frustumCulled = false;
       this.group.add(aurora);
     }
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(22, 128), shader(floorVertex, floorFragment));
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(38, 128), shader(floorVertex, floorFragment));
     floor.position.y = -6.05;
     floor.rotation.x = -Math.PI / 2;
     this.group.add(floor);
@@ -269,7 +269,7 @@ export class EnvironmentStage {
   }
 
   update(params: {
-    time: number; dt: number; introProgress: number; morph: number; colors: ThemeColorSet; audio: AudioReactiveData; shockwave: number;
+    time: number; dt: number; introProgress: number; morph: number; colors: ThemeColorSet; audio: AudioReactiveData; shockwave: number; wideSpan?: number;
   }): void {
     this.setColors(params.colors);
     const u = this.uniforms;
@@ -278,6 +278,7 @@ export class EnvironmentStage {
     u.morph.value = params.morph;
     u.energy.value = params.audio.energy;
     u.shock.value = params.shockwave;
+    u.wideSpan.value = params.wideSpan ?? 1;
   }
 
   dispose(): void {

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type {
   AudioReactiveData,
   BlessingConfig,
+  DisplayLayoutMode,
+  EffectiveDisplayLayout,
   GestureState,
   PhotoItem,
   QualityLevel,
@@ -14,6 +16,10 @@ export interface ExperienceCallbacks {
   onStatus?: (message: string) => void;
   onIntroComplete?: () => void;
   onModeChange?: (mode: SceneMode) => void;
+  onDisplayLayoutChange?: (
+    mode: DisplayLayoutMode,
+    effective: EffectiveDisplayLayout
+  ) => void;
   onFireworksStateChange?: (active: boolean) => void;
   onFocusedPhotoChange?: (photo: PhotoItem | null) => void;
   onPhotoCountChange?: (count: number) => void;
@@ -31,6 +37,10 @@ export interface ExperienceAPI {
   isAutoRotate(): boolean;
   setCinemaMode(enabled: boolean): void;
   isCinemaMode(): boolean;
+  setDisplayLayout(mode: DisplayLayoutMode): void;
+  getDisplayLayout(): DisplayLayoutMode;
+  getEffectiveDisplayLayout(): EffectiveDisplayLayout;
+  cycleDisplayLayout(): DisplayLayoutMode;
   replayIntro(): void;
   resetCamera(): void;
   triggerFireworksShow(blessing: BlessingConfig): void;

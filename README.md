@@ -17,6 +17,10 @@
 | :---: | :---: |
 | <img src="./docs/images/preview-fireworks.jpg" alt="Cinematic 3D Fireworks & Shockwave" width="440" /> | <img src="./docs/images/preview-cinema-mode.jpg" alt="2.39:1 Anamorphic Cinema Mode" width="440" /> |
 
+| 理想汽车 32:9 双联带鱼屏专属适配 · Li Auto Panoramic Dual-Screen |
+| :---: |
+| <img src="./docs/images/preview-liauto-dual.jpg" alt="Li Auto 32:9 Dual-Screen Panoramic Mode" width="880" /> |
+
 ---
 
 ## Cinema-Grade Highlights · 核心电影级特效升级
@@ -50,6 +54,15 @@
 ### 6. MediaPipe Hand Gestures, Serverless QR Sharing & 1080×1920 Poster Export
 - **Hand Gestures (`HandController.ts`)**: Lazy-loaded MediaPipe Hands supporting Fist (Tree), Open Palm (Nebula), Pinch (Grab Photo / Scatter Sparks), 3-2-1 Countdown (Fireworks Show), and hand-motion orbit/zoom.
 - **Serverless Share Links & QR Code (`ShareService.ts`)**: Encodes custom theme + winter blessing into a compact `#share=` URL hash with a scannable champagne-gold QR code and one-click **1080×1920 Cinema Holiday Poster PNG** export.
+
+### 7. 带鱼屏 / 理想汽车双联屏适配、沉浸全屏与社群赞赏二维码
+- **智能多屏视口适配（快捷键 `W` 或右上角切换）**：
+  - **21:9 带鱼屏全景模式**：自动优化镜头 FOV（`41.5°` 消除边缘拉伸）、动态扩展极光/雪花/冰镜星盘横向视野并柔化水平暗角。
+  - **理想汽车双联带鱼屏专属模式（32:9 / 3.55:1 自动激活）**：通过 Three.js 真实透视视锥偏移（`setViewOffset`）将圣诞树与底部 Dock 精准居中于**左侧中控屏**，彻底避开中控与副驾屏幕中缝；**右侧副驾屏**优雅浮现《副驾星穹礼遇》祝福诗笺与大尺寸触控快捷操作卡（可一键收起/展开）。
+- **全屏沉浸显示（快捷键 `F` 或右上角/底部全屏按钮）**：同时支持标准 Fullscreen API、Safari WebKit 全屏与车机/移动端 WebView 沉浸全屏兜底。
+- **群二维码与打赏二维码（底部「群码」/「打赏」）**：
+  - 支持展示**交流群二维码**与**微信赞赏 / 支付宝打赏双通道二维码**，支持浏览器内一键上传自定义预览；
+  - 仓库部署时，只需将你的真实二维码图片放入 `public/qr/group-qr.png`、`public/qr/wechat-pay.png`、`public/qr/alipay-pay.png`（或在 `src/config/community.ts` 修改文案与链接）即可全站自动生效。
 
 ---
 

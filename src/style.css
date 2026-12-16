@@ -1750,3 +1750,625 @@ body.hud-hidden #btn-hud-toggle .icon-eye-closed {
     transition-duration: 0.12s !important;
   }
 }
+
+/* ==========================================================================
+   V2 UI Polish: Fullscreen Icons, Micro-Tooltips, Li Auto Dual-Screen & QRs
+   ========================================================================== */
+
+/* Dual-state fullscreen SVG toggle */
+.icon-fs-exit {
+  display: none;
+}
+
+.rail-btn[aria-pressed='true'] .icon-fs-enter,
+.dock-btn[aria-pressed='true'] .icon-fs-enter,
+body.is-fullscreen .icon-fs-enter {
+  display: none;
+}
+
+.rail-btn[aria-pressed='true'] .icon-fs-exit,
+.dock-btn[aria-pressed='true'] .icon-fs-exit,
+body.is-fullscreen .icon-fs-exit {
+  display: block;
+}
+
+/* Refined Obsidian-Gold Top Specular Polish on Dock & Rail */
+.cinema-dock {
+  background: linear-gradient(
+    180deg,
+    rgba(14, 17, 29, 0.72) 0%,
+    rgba(7, 9, 17, 0.62) 100%
+  );
+  border-color: rgba(255, 222, 162, 0.25);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 242, 212, 0.2),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+    0 18px 50px rgba(0, 0, 0, 0.56),
+    0 0 0 1px rgba(255, 218, 152, 0.06);
+  transition:
+    left 0.65s var(--ease-cinema),
+    transform 0.55s var(--ease-cinema),
+    opacity 0.48s var(--ease-cinema),
+    padding 0.35s ease;
+}
+
+.dock-btn-tip svg {
+  color: #ffb0c8;
+  transition: transform 0.28s var(--ease-cinema), color 0.25s ease;
+}
+
+.dock-btn-tip:hover svg {
+  color: #ffd3a0;
+  transform: scale(1.12);
+}
+
+/* Crisp floating hover tooltips for quick-rail & icon-only buttons */
+.rail-btn[data-tooltip],
+.dock-btn-icon-only[data-tooltip] {
+  position: relative;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rail-btn[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    right: calc(100% + 12px);
+    top: 50%;
+    transform: translateY(-50%) translateX(6px);
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+    color: var(--ink-primary);
+    background: rgba(10, 12, 22, 0.84);
+    border: 1px solid rgba(255, 218, 152, 0.24);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(14px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease, transform 0.26s var(--ease-cinema);
+  }
+
+  .rail-btn[data-tooltip]:hover::after {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+  }
+
+  .dock-btn-icon-only[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: calc(100% + 10px);
+    left: 50%;
+    transform: translateX(-50%) translateY(4px);
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--ink-primary);
+    background: rgba(10, 12, 22, 0.86);
+    border: 1px solid rgba(255, 218, 152, 0.24);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.24s var(--ease-cinema);
+  }
+
+  .dock-btn-icon-only[data-tooltip]:hover::after {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+/* Modal short-viewport safety (ideal for 720px–1080px ultrawide / car screens) */
+.modal-glass {
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* --------------------------------------------------------------------------
+   Li Auto Dual-Screen Panoramic Wing (Right Screen / Co-Pilot Area)
+   -------------------------------------------------------------------------- */
+.liauto-wing {
+  position: fixed;
+  top: 50%;
+  left: 74%;
+  width: min(460px, 36vw);
+  transform: translate(-50%, -50%) translateX(28px);
+  z-index: 22;
+  padding: 26px 28px 24px;
+  border-radius: 24px;
+  background: linear-gradient(
+    165deg,
+    rgba(12, 15, 26, 0.64) 0%,
+    rgba(6, 8, 16, 0.5) 100%
+  );
+  backdrop-filter: blur(24px) saturate(145%);
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  border: 1px solid rgba(255, 218, 152, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 208, 0.18),
+    0 24px 70px rgba(0, 0, 0, 0.55),
+    0 0 60px rgba(246, 206, 130, 0.08);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.6s var(--ease-cinema),
+    transform 0.65s var(--ease-cinema),
+    visibility 0.6s ease;
+}
+
+body.is-liauto-dual .liauto-wing:not(.collapsed) {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, -50%) translateX(0);
+}
+
+.liauto-wing-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.liauto-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  color: var(--gold-200);
+  background: rgba(255, 218, 152, 0.09);
+  border: 1px solid rgba(255, 218, 152, 0.22);
+}
+
+.liauto-badge i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold-300);
+  box-shadow: 0 0 10px var(--gold-300);
+}
+
+.icon-close-sm {
+  width: 30px;
+  height: 30px;
+}
+
+.liauto-to {
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  color: var(--gold-300);
+  margin-bottom: 10px;
+}
+
+.liauto-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 16px;
+}
+
+.liauto-lines p {
+  font-family: var(--font-serif-sc);
+  font-weight: 300;
+  font-size: clamp(1rem, 1.45vw, 1.28rem);
+  line-height: 1.65;
+  letter-spacing: 0.12em;
+  color: #fff8eb;
+  text-shadow: 0 2px 16px rgba(255, 214, 145, 0.22);
+}
+
+.liauto-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  margin-bottom: 18px;
+  border-top: 1px solid rgba(255, 218, 152, 0.14);
+}
+
+.liauto-sender {
+  font-family: var(--font-serif-sc);
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  color: rgba(255, 232, 188, 0.86);
+}
+
+.liauto-theme-pill {
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--gold-100);
+  background: rgba(255, 218, 152, 0.12);
+  border: 1px solid rgba(255, 218, 152, 0.24);
+}
+
+.liauto-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.liauto-action-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 13px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: var(--ink-primary);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 218, 152, 0.2);
+  cursor: pointer;
+  transition: background 0.22s ease, border-color 0.22s ease, transform 0.2s var(--ease-cinema);
+}
+
+.liauto-action-btn:hover {
+  background: rgba(255, 218, 152, 0.14);
+  border-color: rgba(255, 218, 152, 0.45);
+  transform: translateY(-1px);
+}
+
+.liauto-restore-pill {
+  position: fixed;
+  right: calc(74px + var(--safe-right));
+  top: calc(24px + var(--safe-top));
+  z-index: 23;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--gold-200);
+  background: rgba(10, 12, 22, 0.66);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 218, 152, 0.28);
+  cursor: pointer;
+  transition: opacity 0.3s ease, transform 0.25s var(--ease-cinema), background 0.2s ease;
+}
+
+.liauto-restore-pill:hover {
+  background: rgba(255, 218, 152, 0.14);
+  transform: translateY(-1px);
+}
+
+.liauto-restore-pill.hidden,
+body:not(.is-liauto-dual) .liauto-restore-pill {
+  display: none !important;
+}
+
+/* Li Auto Dual-Screen Bezel-Aware Dock Placement (Left Screen Golden Center) */
+body.is-liauto-dual .cinema-dock {
+  left: 26.5%;
+  max-width: 48vw;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+body.is-liauto-dual .cinema-dock::-webkit-scrollbar {
+  display: none;
+}
+
+body.is-liauto-dual .micro-hint {
+  left: 26.5%;
+  max-width: 46vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.is-liauto-dual .status-toast {
+  left: 26.5%;
+}
+
+/* Ultrawide & Automotive Cockpit Breakpoints (21:9, 32:9, Li Auto 3K Dual) */
+@media (min-aspect-ratio: 21 / 9) {
+  .hero-header {
+    top: calc(20px + var(--safe-top));
+    left: calc(32px + var(--safe-left));
+  }
+
+  .quick-rail {
+    top: calc(20px + var(--safe-top));
+    right: calc(28px + var(--safe-right));
+    gap: 10px;
+  }
+
+  .rail-btn {
+    width: 42px;
+    height: 42px;
+  }
+
+  .cinema-dock {
+    bottom: calc(24px + var(--safe-bottom));
+    padding: 8px 14px;
+    gap: 8px;
+  }
+
+  .dock-btn {
+    height: 40px;
+    padding: 0 12px;
+    font-size: 12.5px;
+  }
+
+  .dock-btn-icon-only {
+    width: 40px;
+    padding: 0;
+  }
+
+  .quality-select {
+    height: 36px;
+  }
+
+  .micro-hint {
+    bottom: calc(5px + var(--safe-bottom));
+  }
+}
+
+@media (min-aspect-ratio: 27 / 10) and (max-height: 820px) {
+  .greeting {
+    font-size: clamp(2.1rem, 4.4vh, 3.2rem);
+  }
+
+  .liauto-wing {
+    padding: 20px 24px 18px;
+    left: 74%;
+    width: min(460px, 37vw);
+  }
+
+  .liauto-lines p {
+    font-size: 1rem;
+    line-height: 1.55;
+  }
+
+  .modal-glass {
+    padding: 20px 24px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Modal 4: Community Group QR & Tip / Sponsor QR Modal
+   -------------------------------------------------------------------------- */
+.modal-community {
+  width: min(680px, 94vw);
+}
+
+.community-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 5px;
+  margin-bottom: 22px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 218, 152, 0.16);
+}
+
+.community-tab {
+  height: 40px;
+  border: none;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--ink-secondary);
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.24s ease, color 0.24s ease, box-shadow 0.24s ease;
+}
+
+.community-tab:hover {
+  color: var(--ink-primary);
+}
+
+.community-tab.active {
+  color: #161108;
+  font-weight: 600;
+  background: linear-gradient(135deg, #ffe2a4 0%, #f0bd6a 100%);
+  box-shadow: 0 6px 20px rgba(246, 200, 114, 0.3);
+}
+
+.community-panel.hidden {
+  display: none;
+}
+
+.group-qr-layout {
+  display: grid;
+  grid-template-columns: 244px minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+}
+
+.qr-showcase-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 16px 16px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+  border: 1px solid rgba(255, 218, 152, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 208, 0.12);
+}
+
+.qr-card-wechat {
+  border-color: rgba(66, 218, 146, 0.34);
+  background: linear-gradient(180deg, rgba(22, 168, 102, 0.11), rgba(8, 14, 16, 0.38));
+}
+
+.qr-card-alipay {
+  border-color: rgba(74, 174, 255, 0.34);
+  background: linear-gradient(180deg, rgba(28, 126, 240, 0.11), rgba(8, 12, 22, 0.38));
+}
+
+.qr-channel-tag {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.tag-wechat {
+  color: #7bf5b8;
+  background: rgba(34, 197, 118, 0.16);
+  border: 1px solid rgba(74, 232, 156, 0.3);
+}
+
+.tag-alipay {
+  color: #8fd2ff;
+  background: rgba(45, 146, 255, 0.16);
+  border: 1px solid rgba(96, 182, 255, 0.3);
+}
+
+.qr-visual-box {
+  width: 204px;
+  height: 204px;
+  padding: 10px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: rgba(6, 7, 14, 0.88);
+  border: 1px solid rgba(255, 218, 152, 0.26);
+  overflow: hidden;
+}
+
+.qr-visual-box.has-photo-qr {
+  background: #ffffff;
+  padding: 8px;
+}
+
+.qr-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.qr-img.hidden,
+.qr-canvas.hidden {
+  display: none;
+}
+
+.qr-canvas {
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 8px;
+}
+
+.qr-source-badge {
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
+.group-qr-info {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.community-card-heading {
+  font-family: var(--font-serif-sc);
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--gold-100);
+}
+
+.community-card-desc {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--ink-secondary);
+}
+
+.community-card-note {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-muted);
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 218, 152, 0.05);
+  border: 1px solid rgba(255, 218, 152, 0.12);
+}
+
+.community-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.community-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.tip-header-copy {
+  text-align: center;
+  margin-bottom: 18px;
+}
+
+.tip-header-copy .community-card-desc {
+  margin-top: 6px;
+}
+
+.tip-qr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 16px;
+}
+
+.tip-qr-grid .qr-visual-box {
+  width: 184px;
+  height: 184px;
+}
+
+.qr-card-mini-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-mini {
+  height: 30px;
+  padding: 0 11px;
+  font-size: 11.5px;
+  border-radius: 999px;
+}
+
+.modal-tip code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--gold-200);
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 218, 152, 0.1);
+}
+
+@media (max-width: 680px) {
+  .group-qr-layout,
+  .tip-qr-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .liauto-wing {
+    display: none;
+  }
+}

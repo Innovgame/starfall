@@ -83,6 +83,7 @@
         class="rail-btn hud-element"
         type="button"
         title="电影宽银幕模式 (C)"
+        data-tooltip="电影模式"
         aria-label="切换电影模式"
         aria-pressed="false"
       >
@@ -94,10 +95,49 @@
       </button>
 
       <button
+        id="btn-layout"
+        class="rail-btn hud-element"
+        type="button"
+        title="切换带鱼屏 / 理想双联屏模式 (W)"
+        data-tooltip="带鱼屏 / 理想联屏"
+        aria-label="切换带鱼屏与理想双联屏显示模式"
+        aria-pressed="false"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="6.5" width="20" height="11" rx="2.5" />
+          <line x1="12" y1="6.5" x2="12" y2="17.5" stroke-dasharray="2 2" />
+        </svg>
+      </button>
+
+      <button
+        id="btn-fullscreen-rail"
+        class="rail-btn hud-element"
+        type="button"
+        title="全屏沉浸显示 (F)"
+        data-tooltip="全屏显示"
+        aria-label="切换全屏显示"
+        aria-pressed="false"
+      >
+        <svg class="icon-fs-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="8 3 3 3 3 8" />
+          <polyline points="16 3 21 3 21 8" />
+          <polyline points="21 16 21 21 16 21" />
+          <polyline points="3 16 3 21 8 21" />
+        </svg>
+        <svg class="icon-fs-exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="4 14 10 14 10 20" />
+          <polyline points="20 10 14 10 14 4" />
+          <polyline points="14 20 14 14 20 14" />
+          <polyline points="10 4 10 10 4 10" />
+        </svg>
+      </button>
+
+      <button
         id="btn-screenshot"
         class="rail-btn hud-element"
         type="button"
         title="定格高清剧照 (P)"
+        data-tooltip="高清剧照"
         aria-label="截图保存"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -111,6 +151,7 @@
         class="rail-btn rail-btn-persist"
         type="button"
         title="隐藏 / 显示界面 (H)"
+        data-tooltip="隐藏界面"
         aria-label="隐藏或显示界面"
         aria-pressed="false"
       >
@@ -334,10 +375,38 @@
         </button>
 
         <button
+          id="btn-community"
+          class="dock-btn"
+          type="button"
+          title="交流群二维码 · Join Community"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3z" />
+            <path d="M8.5 12a2.5 2.5 0 1 0-2.5-2.5A2.5 2.5 0 0 0 8.5 12z" />
+            <path d="M11.5 19.5c0-2.6 2-4.5 4.5-4.5s4.5 1.9 4.5 4.5" />
+            <path d="M3.5 19.5c0-2.1 1.7-3.8 4-3.8 1.2 0 2.3.4 3 1.2" />
+          </svg>
+          <span class="dock-label">群码</span>
+        </button>
+
+        <button
+          id="btn-tip"
+          class="dock-btn dock-btn-tip"
+          type="button"
+          title="赞赏支持作者 · Sponsor & Tip"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20.4l-1.2-1.1C5.9 14.9 3 12.2 3 8.8 3 6.1 5.1 4 7.8 4c1.6 0 3.1.8 4.2 2.1C13.1 4.8 14.6 4 16.2 4 18.9 4 21 6.1 21 8.8c0 3.4-2.9 6.1-7.8 10.5L12 20.4z" />
+          </svg>
+          <span class="dock-label">打赏</span>
+        </button>
+
+        <button
           id="btn-music-next"
           class="dock-btn dock-btn-icon-only"
           type="button"
           title="切换下一首星穹乐章 (N)"
+          data-tooltip="下一曲"
           aria-label="下一首乐曲"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -351,6 +420,7 @@
           class="dock-btn dock-btn-icon-only"
           type="button"
           title="重置镜头视角 (R)"
+          data-tooltip="重置视角"
           aria-label="重置镜头"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -368,22 +438,61 @@
           class="dock-btn dock-btn-icon-only"
           type="button"
           title="全屏沉浸观影 (F)"
+          data-tooltip="全屏"
           aria-label="切换全屏"
           aria-pressed="false"
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="icon-fs-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="8 3 3 3 3 8" />
             <polyline points="16 3 21 3 21 8" />
             <polyline points="21 16 21 21 16 21" />
             <polyline points="3 16 3 21 8 21" />
           </svg>
+          <svg class="icon-fs-exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="4 14 10 14 10 20" />
+            <polyline points="20 10 14 10 14 4" />
+            <polyline points="14 20 14 14 20 14" />
+            <polyline points="10 4 10 10 4 10" />
+          </svg>
         </button>
       </div>
     </nav>
 
+    <!-- Li Auto Dual-Screen Panoramic Co-Pilot Wing (Right Screen Harmony) -->
+    <aside id="liauto-passenger-panel" class="liauto-wing hud-element" aria-label="理想双联副驾星穹礼遇">
+      <div class="liauto-wing-top">
+        <span class="liauto-badge">
+          <i></i>
+          <span>LI AUTO · 副驾全景模式</span>
+        </span>
+        <button id="btn-liauto-collapse" class="icon-close-btn icon-close-sm" type="button" title="收起副驾卡片" aria-label="收起副驾卡片">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="6" y1="6" x2="18" y2="18" />
+            <line x1="18" y1="6" x2="6" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <p id="liauto-to" class="liauto-to">TO: 亲爱的你</p>
+      <div id="liauto-lines" class="liauto-lines"></div>
+      <div class="liauto-meta-row">
+        <span id="liauto-sender" class="liauto-sender">— 星穹之约 —</span>
+        <span id="liauto-theme-pill" class="liauto-theme-pill">粉金星河</span>
+      </div>
+      <div class="liauto-quick-grid">
+        <button id="btn-liauto-fireworks" class="liauto-action-btn" type="button">✦ 燃放烟花秀</button>
+        <button id="btn-liauto-nebula" class="liauto-action-btn" type="button">✧ 切换星云画廊</button>
+        <button id="btn-liauto-music" class="liauto-action-btn" type="button">♪ 切换乐章</button>
+        <button id="btn-liauto-community" class="liauto-action-btn" type="button">❖ 群码与赞赏</button>
+      </div>
+    </aside>
+
+    <button id="btn-liauto-restore" class="liauto-restore-pill hud-element hidden" type="button" title="展开副驾礼遇卡片">
+      <span>✦ 副驾祝福卡</span>
+    </button>
+
     <!-- Micro Keyboard Shortcut Hint -->
     <p id="hint" class="micro-hint hud-element" aria-hidden="true">
-      拖拽环绕 · 滚轮缩放 · <kbd>Space</kbd> 旋转 · <kbd>T</kbd>/<kbd>X</kbd> 树/星云 · <kbd>G</kbd> 烟花 · <kbd>M</kbd> 音乐 · <kbd>C</kbd> 电影 · <kbd>H</kbd> 隐藏
+      拖拽环绕 · 滚轮缩放 · <kbd>Space</kbd> 旋转 · <kbd>T</kbd>/<kbd>X</kbd> 树/星云 · <kbd>G</kbd> 烟花 · <kbd>W</kbd> 带鱼屏 · <kbd>F</kbd> 全屏 · <kbd>C</kbd> 电影 · <kbd>H</kbd> 隐藏
     </p>
 
     <!-- Collapsible Camera Gesture Preview Floating Card -->
@@ -575,6 +684,126 @@
               </button>
             </div>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal 4: Community Group QR & Tip / Sponsor QR -->
+    <div id="community-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="community-modal-title">
+      <div class="modal-glass modal-community">
+        <div class="modal-header">
+          <div>
+            <p class="modal-kicker">COMMUNITY &amp; SPONSORSHIP</p>
+            <h2 id="community-modal-title" class="modal-title">星穹交流群与赞赏支持</h2>
+          </div>
+          <button id="btn-community-close" class="icon-close-btn" type="button" aria-label="关闭社群与赞赏窗口">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <line x1="6" y1="6" x2="18" y2="18" />
+              <line x1="18" y1="6" x2="6" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="community-tabs" role="tablist" aria-label="群二维码与打赏二维码切换">
+          <button
+            id="tab-community-group"
+            class="community-tab active"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            data-tab="group"
+          >
+            <span>交流群二维码</span>
+          </button>
+          <button
+            id="tab-community-tip"
+            class="community-tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            data-tab="tip"
+          >
+            <span>赞赏打赏二维码</span>
+          </button>
+        </div>
+
+        <!-- Hidden file inputs for one-click custom QR upload -->
+        <input id="input-qr-group" type="file" accept="image/*" hidden />
+        <input id="input-qr-wechat" type="file" accept="image/*" hidden />
+        <input id="input-qr-alipay" type="file" accept="image/*" hidden />
+
+        <!-- Tab Panel 1: Group QR -->
+        <div id="panel-community-group" class="community-panel" role="tabpanel">
+          <div class="group-qr-layout">
+            <div class="qr-showcase-card qr-card-gold">
+              <div class="qr-visual-box">
+                <img id="img-qr-group" class="qr-img hidden" alt="交流群二维码" />
+                <canvas id="canvas-qr-group" class="qr-canvas" width="210" height="210"></canvas>
+              </div>
+              <span id="badge-qr-group" class="qr-source-badge">默认开源社区入口</span>
+            </div>
+
+            <div class="group-qr-info">
+              <h3 id="community-group-title" class="community-card-heading">星穹创意交流群</h3>
+              <p id="community-group-subtitle" class="community-card-desc">
+                交流 WebGL 粒子光影、理想/带鱼屏车机适配与节日定制玩法
+              </p>
+              <p id="community-group-notice" class="community-card-note"></p>
+              <div class="community-action-row">
+                <button id="btn-upload-qr-group" class="btn-gold" type="button">替换群二维码</button>
+                <button id="btn-reset-qr-group" class="btn-ghost" type="button">恢复默认</button>
+                <a
+                  id="link-community-repo"
+                  class="btn-ghost community-link-btn"
+                  href="https://github.com/Innovgame/celestial-christmas-tree"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  GitHub 仓库
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab Panel 2: Tip / Sponsor QR (WeChat + Alipay) -->
+        <div id="panel-community-tip" class="community-panel hidden" role="tabpanel">
+          <div class="tip-header-copy">
+            <h3 id="community-tip-title" class="community-card-heading">赞赏支持 · 请作者喝杯冬日热可可</h3>
+            <p id="community-tip-subtitle" class="community-card-desc"></p>
+          </div>
+
+          <div class="tip-qr-grid">
+            <div class="qr-showcase-card qr-card-wechat">
+              <div class="qr-channel-tag tag-wechat">微信赞赏 · WeChat Pay</div>
+              <div class="qr-visual-box">
+                <img id="img-qr-wechat" class="qr-img hidden" alt="微信赞赏二维码" />
+                <canvas id="canvas-qr-wechat" class="qr-canvas" width="186" height="186"></canvas>
+              </div>
+              <span id="badge-qr-wechat" class="qr-source-badge">等待配置 / 点击上传</span>
+              <div class="qr-card-mini-actions">
+                <button id="btn-upload-qr-wechat" class="btn-ghost btn-mini" type="button">上传微信码</button>
+                <button id="btn-reset-qr-wechat" class="btn-ghost btn-mini" type="button">重置</button>
+              </div>
+            </div>
+
+            <div class="qr-showcase-card qr-card-alipay">
+              <div class="qr-channel-tag tag-alipay">支付宝打赏 · Alipay</div>
+              <div class="qr-visual-box">
+                <img id="img-qr-alipay" class="qr-img hidden" alt="支付宝打赏二维码" />
+                <canvas id="canvas-qr-alipay" class="qr-canvas" width="186" height="186"></canvas>
+              </div>
+              <span id="badge-qr-alipay" class="qr-source-badge">等待配置 / 点击上传</span>
+              <div class="qr-card-mini-actions">
+                <button id="btn-upload-qr-alipay" class="btn-ghost btn-mini" type="button">上传支付宝码</button>
+                <button id="btn-reset-qr-alipay" class="btn-ghost btn-mini" type="button">重置</button>
+              </div>
+            </div>
+          </div>
+
+          <p class="modal-tip">
+            开发者可直接替换项目 <code>public/qr/group-qr.png</code>、<code>public/qr/wechat-pay.png</code>、<code>public/qr/alipay-pay.png</code> 一键发布全站默认二维码；此处上传则保存于本机浏览器。
+          </p>
         </div>
       </div>
     </div>
