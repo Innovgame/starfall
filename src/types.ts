@@ -8,6 +8,10 @@ export type DisplayLayoutMode = 'auto' | 'standard' | 'ultrawide' | 'liauto-dual
 
 export type EffectiveDisplayLayout = 'standard' | 'ultrawide' | 'liauto-dual';
 
+export type RendererBackendKind = 'webgpu' | 'webgl2';
+
+export type RendererPreference = 'auto' | 'webgpu' | 'webgl2';
+
 export type ThemeId =
   | 'rose-gold'
   | 'arctic-aurora'

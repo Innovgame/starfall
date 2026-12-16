@@ -1,6 +1,6 @@
 # Celestial Noel · 星穹电影级粒子圣诞树
 
-> Cinema-grade interactive 3D Galaxy Christmas Tree built from scratch with **Three.js (WebGL2)**, custom HDR post-processing shaders, volumetric aurora, ballistic & photo-morphing fireworks, procedural Web Audio orchestra, and MediaPipe hand gestures.
+> Cinema-grade interactive 3D Galaxy Christmas Tree built with **Three.js WebGPU (TSL)** primary engine and automatic graceful fallback to a **20-shader Custom WebGL2 HDR** pipeline, featuring anamorphic flares, volumetric aurora, ballistic & photo-morphing fireworks, procedural Web Audio orchestra, ultrawide/Li Auto cockpit modes, and MediaPipe hand gestures.
 
 - **Live Demo (GitHub Pages)**: [https://innovgame.github.io/celestial-christmas-tree/](https://innovgame.github.io/celestial-christmas-tree/)
 - **Inspiration**: Inspired by the open-source concept [zwxll/galaxy-christmas-tree](https://github.com/zwxll/galaxy-christmas-tree), completely re-architected with TypeScript and elevated to a movie-grade HDR cinematography pipeline.
@@ -17,13 +17,21 @@
 | :---: | :---: |
 | <img src="./docs/images/preview-fireworks.jpg" alt="Cinematic 3D Fireworks & Shockwave" width="440" /> | <img src="./docs/images/preview-cinema-mode.jpg" alt="2.39:1 Anamorphic Cinema Mode" width="440" /> |
 
-| 理想汽车 32:9 双联带鱼屏专属适配 · Li Auto Panoramic Dual-Screen |
+| 理想汽车 32:9 双联带鱼屏避缝模式 · Li Auto Dual-Screen |
 | :---: |
 | <img src="./docs/images/preview-liauto-dual.jpg" alt="Li Auto 32:9 Dual-Screen Panoramic Mode" width="880" /> |
+
+| 32:9 带鱼屏全景居中模式 · Ultrawide Centered Panorama |
+| :---: |
+| <img src="./docs/images/preview-ultrawide-center.jpg" alt="32:9 Ultrawide Centered Panorama" width="880" /> |
 
 ---
 
 ## Cinema-Grade Highlights · 核心电影级特效升级
+
+### 0. Native WebGPU + TSL Primary Engine & Graceful WebGL2 HDR Fallback (`RendererBackend.ts`, `WebGPUExperience.ts`)
+- Automatically probes `navigator.gpu.requestAdapter()` on startup and lazy-loads the code-split **Three.js `WebGPURenderer` + TSL (`three/tsl`)** engine (`SpriteNodeMaterial` multi-pixel starlight particles, `BloomNode`, `AnamorphicNode`, WGSL post-processing).
+- On browsers/in-car WebViews without WebGPU support (or via `?renderer=webgl2` / clicking the top-left GPU engine badge), **gracefully and seamlessly falls back** to the full 20-shader custom **WebGL2 HDR** cinema pipeline with zero feature loss.
 
 ### 1. Full HDR Multi-Stage Post-Processing (`PostProcessing.ts`)
 - **Half-Float HDR Pipeline** with 4–6 level **Dual-Kawase Mip-Chain Bloom** for buttery, wide-radius filmic halos.

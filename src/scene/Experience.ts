@@ -13,6 +13,7 @@ import type {
   GestureState,
   PhotoItem,
   QualityLevel,
+  RendererBackendKind,
   SceneMode,
   ThemeColorSet,
   ThemeId,
@@ -894,6 +895,14 @@ export class Experience implements ExperienceAPI {
       audioEnergy: 0.2,
     });
     return this.canvas.toDataURL('image/png');
+  }
+
+  public getRendererBackend(): RendererBackendKind {
+    return 'webgl2';
+  }
+
+  public getRendererAdapterLabel(): string {
+    return 'WebGL2 · HDR';
   }
 
   public dispose(): void {

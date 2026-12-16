@@ -2,8 +2,12 @@ import './style.css';
 
 import { SoundEngine } from './audio/SoundEngine';
 import { THEME_MAP } from './config/themes';
+import type { ExperienceAPI } from './contracts';
 import { HandController } from './interaction/HandController';
-import { Experience } from './scene/Experience';
+import {
+  createCinemaExperience,
+  type RendererBootstrapResult,
+} from './scene/RendererBackend';
 import {
   loadBlessing,
   PhotoStore,
@@ -57,10 +61,11 @@ async function bootstrap(): Promise<void> {
   const blessingFinale = new BlessingFinale();
 
   let controls: Controls | null = null;
-  let experience: Experience;
+  let boot: RendererBootstrapResult;
+  let experience: ExperienceAPI;
 
   try {
-    experience = new Experience(canvas, sound, {
+    boot = await createCinemaExperience(canvas, sound, {
       initialTheme,
       callbacks: {
         onStatus: (msg) => controls?.showToast(msg),
@@ -92,9 +97,10 @@ async function bootstrap(): Promise<void> {
         },
       },
     });
+    experience = boot.experience;
   } catch (err) {
-    console.error('[CelestialNoel] WebGL2 init failed:', err);
-    showWebGLError('请使用支持 WebGL2 的最新版 Chrome、Edge、Safari 或 Firefox，并开启硬件加速。');
+    console.error('[CelestialNoel] Graphics init failed:', err);
+    showWebGLError('请使用支持 WebGPU 或 WebGL2 的最新版 Chrome、Edge、Safari 或 Firefox，并开启硬件加速。');
     return;
   }
 
@@ -157,6 +163,7 @@ async function bootstrap(): Promise<void> {
     blessingFinale,
     initialBlessing: currentBlessing,
     initialPhotos,
+    webgpuSupported: boot.webgpuSupported,
     onBlessingChange: (next) => {
       currentBlessing = next;
     },
@@ -164,6 +171,7 @@ async function bootstrap(): Promise<void> {
       experience.setPhotos(next);
     },
   });
+  controls.syncRendererBackend(boot.backend, boot.adapterLabel, boot.webgpuSupported);
 
   // Reveal UI cleanly once scene is running
   requestAnimationFrame(() => {
@@ -172,6 +180,10 @@ async function bootstrap(): Promise<void> {
 
   if (shared) {
     controls.showToast('✨ 已为你点亮专属分享星穹圣诞树', 3800);
+  } else if (boot.backend === 'webgpu') {
+    controls.showToast(`⚡ 已启用原生 ${boot.adapterLabel} 电影渲染引擎`, 3600);
+  } else if (boot.fellBackFromWebGPU) {
+    controls.showToast('✦ 当前环境不支持 WebGPU，已优雅降级至 WebGL2 HDR 电影引擎', 4000);
   } else {
     controls.showToast('✨ 正在点亮星穹圣诞树 · 点击右上角开启交响配乐', 3600);
   }

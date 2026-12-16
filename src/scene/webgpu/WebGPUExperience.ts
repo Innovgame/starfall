@@ -1,0 +1,354 @@
+import * as THREE from 'three/webgpu';
+import { createThemeColorSet, lerpThemeColorSet, QUALITY_PRESETS, THEME_MAP } from '../../config/themes';
+import type { ExperienceAPI, ExperienceCallbacks, SoundEngineAPI } from '../../contracts';
+import type {
+  BlessingConfig, DisplayLayoutMode, EffectiveDisplayLayout, GestureState, PhotoItem,
+  QualityLevel, SceneMode, ThemeColorSet, ThemeId,
+} from '../../types';
+import { WebGPUSceneNodes } from './WebGPUSceneNodes';
+
+const { clamp, damp, lerp } = THREE.MathUtils;
+const INTRO_SECONDS = 6.6;
+const HOME = new THREE.Spherical(20.8, 1.46, .25);
+const layouts: DisplayLayoutMode[] = ['auto', 'ultrawide', 'liauto-dual', 'standard'];
+
+export class WebGPUExperience implements ExperienceAPI {
+  private readonly renderer: THREE.WebGPURenderer;
+  private readonly camera = new THREE.PerspectiveCamera(45, 1, .1, 260);
+  private readonly callbacks: ExperienceCallbacks;
+  private readonly adapter: string;
+  private readonly events = new AbortController();
+  private readonly orbit = HOME.clone();
+  private readonly target = HOME.clone();
+  private readonly look = new THREE.Vector3(0, .35, 0);
+  private readonly ray = new THREE.Raycaster();
+  private readonly plane = new THREE.Plane();
+  private readonly normal = new THREE.Vector3();
+  private readonly hit = new THREE.Vector3();
+  private readonly pointers = new Map<number, THREE.Vector2>();
+  private readonly hover = new THREE.Vector2();
+  private hovering = false;
+  private moved = 0;
+  private nodes!: WebGPUSceneNodes;
+  private readonly colors: ThemeColorSet;
+  private targetColors: ThemeColorSet;
+  private theme: ThemeId;
+  private quality: QualityLevel;
+  private mode: SceneMode = 'tree';
+  private layout: DisplayLayoutMode = 'auto';
+  private effective: EffectiveDisplayLayout = 'standard';
+  private offset = 0;
+  private cinema = false;
+  private rotate = true;
+  private introElapsed = 0;
+  private lastFrame = 0;
+  private frame = 0;
+  private disposed = false;
+
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly sound: SoundEngineAPI, options: {
+    initialTheme?: ThemeId; initialQuality?: QualityLevel; adapterLabel?: string; callbacks?: ExperienceCallbacks;
+  } = {}) {
+    this.callbacks = options.callbacks ?? {};
+    this.adapter = options.adapterLabel || 'WebGPU · WGSL';
+    this.theme = options.initialTheme ?? 'rose-gold';
+    this.colors = createThemeColorSet(THEME_MAP[this.theme]);
+    this.targetColors = createThemeColorSet(THEME_MAP[this.theme]);
+    const desktop = innerWidth >= 768 && navigator.maxTouchPoints <= 1 && navigator.hardwareConcurrency >= 8;
+    this.quality = options.initialQuality ?? (desktop ? 'high' : 'medium');
+    this.renderer = new THREE.WebGPURenderer({
+      canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: false,
+    });
+  }
+
+  async init(): Promise<void> {
+    const renderer = this.renderer;
+    try {
+      await renderer.init();
+      if (this.disposed) { renderer.dispose(); return; }
+      const backend = renderer.backend as { isWebGPUBackend?: boolean };
+      if (backend?.isWebGPUBackend !== true) throw new Error('WEBGPU_BACKEND_UNAVAILABLE');
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+      this.nodes = new WebGPUSceneNodes(renderer, this.camera, this.colors, QUALITY_PRESETS[this.quality], this.sound, this.callbacks);
+      this.resize(true);
+      this.advance(0);
+      // Let shader graph construction fail inside the caller's fallback boundary.
+      this.nodes.render();
+      this.bindEvents();
+      this.lastFrame = performance.now();
+      this.frame = requestAnimationFrame(this.tick);
+    } catch (error) {
+      this.dispose();
+      throw error;
+    }
+  }
+
+  private readonly tick = (now: number) => {
+    if (this.disposed) return;
+    const dt = clamp((now - this.lastFrame) * .001, .001, .05);
+    this.lastFrame = now;
+    this.advance(dt);
+    this.nodes.render();
+    this.frame = requestAnimationFrame(this.tick);
+  };
+
+  private advance(dt: number) {
+    const u = this.nodes.u;
+    u.time.value += dt;
+    const audio = this.sound.getReactiveData();
+    u.bass.value = audio.bass;
+    u.energy.value = audio.energy;
+    u.beat.value = audio.beat;
+    u.shimmer.value += dt * (2.45 + audio.treble * 6);
+    u.flash.value = Math.max(0, u.flash.value - dt * 2.4);
+    u.shock.value = Math.max(0, u.shock.value - dt * 1.18);
+    u.cinemaBars.value = damp(u.cinemaBars.value, Number(this.cinema), 4.6, dt);
+    u.morph.value = damp(u.morph.value, Number(this.mode === 'nebula'), 2.8, dt);
+    lerpThemeColorSet(this.colors, this.targetColors, 1 - Math.exp(-dt * 3.8));
+    if (this.introElapsed < INTRO_SECONDS) {
+      this.introElapsed = Math.min(INTRO_SECONDS, this.introElapsed + dt);
+      const t = this.introElapsed / INTRO_SECONDS;
+      const progress = t < .15 ? t * .14 / .15 : 1 - .86 * ((1 - t) / .85) ** 2.35;
+      if (u.intro.value < .8 && progress >= .8) {
+        u.shock.value = .72;
+        u.flash.value = .32;
+      }
+      u.intro.value = progress;
+      if (this.introElapsed === INTRO_SECONDS) this.callbacks.onIntroComplete?.();
+    }
+    const dual = this.effective === 'liauto-dual';
+    const nextOffset = dual && this.mode === 'tree' ? .215 : 0;
+    u.wideSpan.value = damp(u.wideSpan.value, dual ? 1.68 : this.effective === 'ultrawide' ? 1.42 : 1, 3.6, dt);
+    // Keep the tree and medallions inside the usable height of the film gate.
+    const aspect = this.camera.aspect;
+    const zoom = lerp(Math.min(1, aspect / .69), Math.min(1, aspect / 2.39), u.cinemaBars.value);
+    if (this.offset !== nextOffset || Math.abs(zoom - this.camera.zoom) > .0001) {
+      this.camera.zoom = zoom;
+      this.offset = damp(this.offset, nextOffset, 4.2, dt);
+      if (Math.abs(this.offset - nextOffset) < .0001) this.offset = nextOffset;
+      this.project();
+    }
+    this.animateCamera(dt);
+    if (this.hovering && !this.pointers.size && this.intersect(this.hover)) u.pointer.value.copy(this.hit);
+    else u.pointer.value.set(1000, 1000, 1000);
+    this.nodes.update(dt);
+  }
+
+  private animateCamera(dt: number) {
+    const { target, orbit, camera } = this;
+    const t = this.nodes.u.time.value;
+    const show = this.isFireworksActive();
+    const free = !this.pointers.size && !this.isPhotoFocused();
+    let height = show ? 1.45 : this.mode === 'nebula' ? .1 : .35;
+    if (free && !show && this.introElapsed < INTRO_SECONDS) {
+      const crane = 1 - (1 - this.introElapsed / INTRO_SECONDS) ** 3;
+      target.set(lerp(14.5, HOME.radius, crane), lerp(1.74, HOME.phi, crane), HOME.theta - 1.35 * (1 - crane));
+      height = lerp(-2.2, .35, crane);
+    } else if (free && this.cinema) {
+      target.theta += dt * .16;
+      target.phi = damp(target.phi, 1.42 + .16 * Math.sin(t * .22), 1.2, dt);
+      target.radius = damp(target.radius, (show ? 26.2 : 24.4) + 2.2 * Math.cos(t * .14), 1.2, dt);
+      height = (show ? 1.3 : .48) + .45 * Math.sin(t * .18);
+    } else if (free && this.rotate) target.theta += dt * (this.mode === 'nebula' ? .085 : .145);
+    if (!dt) orbit.copy(target);
+    orbit.theta = damp(orbit.theta, target.theta, 5.4, dt);
+    orbit.phi = damp(orbit.phi, target.phi, 5.4, dt);
+    orbit.radius = damp(orbit.radius, target.radius, 5.4, dt);
+    this.look.y = dt ? damp(this.look.y, height, 4.5, dt) : height;
+    camera.position.setFromSpherical(orbit).add(this.look);
+    camera.lookAt(this.look);
+    camera.updateMatrixWorld();
+  }
+
+  private project() {
+    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
+    this.camera.aspect = w / h;
+    if (this.offset) this.camera.setViewOffset(w, h, w * this.offset, 0, w, h);
+    else this.camera.clearViewOffset();
+    this.camera.updateProjectionMatrix();
+    this.nodes.u.worldPerPixel.value = 2 / (this.canvas.height * this.camera.projectionMatrix.elements[5]);
+  }
+
+  private resize(notify = false) {
+    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
+    const previous = this.effective;
+    this.effective = this.layout !== 'auto' ? this.layout : w / h >= 2.75 ? 'liauto-dual' : w / h >= 2.1 ? 'ultrawide' : 'standard';
+    document.body.dataset.layout = this.effective;
+    document.body.classList.toggle('is-ultrawide', this.effective !== 'standard');
+    document.body.classList.toggle('is-liauto-dual', this.effective === 'liauto-dual');
+    this.camera.fov = this.effective === 'standard' ? 45 : 41.5;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, QUALITY_PRESETS[this.quality].maxDpr));
+    this.renderer.setSize(w, h, false);
+    this.project();
+    if (notify || previous !== this.effective) this.callbacks.onDisplayLayoutChange?.(this.layout, this.effective);
+  }
+
+  private intersect(point: THREE.Vector2) {
+    this.ray.setFromCamera(point, this.camera);
+    this.plane.setFromNormalAndCoplanarPoint(this.camera.getWorldDirection(this.normal), this.look);
+    return this.ray.ray.intersectPlane(this.plane, this.hit);
+  }
+
+  private ndc(event: PointerEvent) {
+    const rect = this.canvas.getBoundingClientRect();
+    return this.hover.set((event.clientX - rect.left) * 2 / Math.max(1, rect.width) - 1,
+      1 - (event.clientY - rect.top) * 2 / Math.max(1, rect.height));
+  }
+
+  private bindEvents() {
+    const { canvas, pointers, target } = this;
+    const { signal } = this.events;
+    window.addEventListener('resize', () => this.resize(), { signal });
+    canvas.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      canvas.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, new THREE.Vector2(e.clientX, e.clientY));
+      this.moved = pointers.size === 1 ? 0 : Infinity;
+    }, { signal });
+    canvas.addEventListener('pointermove', e => {
+      this.ndc(e);
+      this.hovering = e.pointerType !== 'touch';
+      const point = pointers.get(e.pointerId);
+      if (!point) return;
+      const dx = e.clientX - point.x, dy = e.clientY - point.y;
+      this.moved += Math.hypot(dx, dy);
+      if (pointers.size === 2) {
+        const [a, b] = pointers.values();
+        const old = a.distanceTo(b);
+        point.set(e.clientX, e.clientY);
+        target.radius = clamp(target.radius + (old - a.distanceTo(b)) * .045, 9.5, 36);
+      } else if (pointers.size === 1) {
+        target.theta -= dx * .0058;
+        target.phi = clamp(target.phi - dy * .0046, .52, 2.08);
+        point.set(e.clientX, e.clientY);
+      }
+    }, { signal });
+    canvas.addEventListener('pointerup', e => {
+      if (!pointers.delete(e.pointerId) || this.moved >= 9) return;
+      const { x, y } = this.ndc(e);
+      const gallery = this.nodes.gallery;
+      if (this.nodes.u.morph.value > .35) {
+        const picked = gallery.pickAtNdc(x, y, this.camera);
+        if (picked && gallery.getFocusedPhoto()?.id !== picked.id) { gallery.focusPhotoById(picked.id); return; }
+        if (this.isPhotoFocused()) { this.unfocusPhoto(); return; }
+      }
+      this.scatterSparkAtNdc(x, y);
+    }, { signal });
+    canvas.addEventListener('pointercancel', e => pointers.delete(e.pointerId), { signal });
+    canvas.addEventListener('lostpointercapture', e => pointers.delete(e.pointerId), { signal });
+    canvas.addEventListener('pointerleave', () => { this.hovering = false; }, { signal });
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      target.radius = clamp(target.radius + e.deltaY * .014, 9.5, 36);
+    }, { passive: false, signal });
+  }
+
+  setTheme(id: ThemeId) {
+    this.theme = id;
+    this.targetColors = createThemeColorSet(THEME_MAP[id]);
+    this.nodes.u.shock.value = Math.max(this.nodes.u.shock.value, .42);
+    this.sound.playThemeChime();
+  }
+  getTheme() { return this.theme; }
+  setQuality(level: QualityLevel) {
+    if (level === this.quality) return;
+    this.quality = level;
+    this.nodes.rebuild(QUALITY_PRESETS[level]);
+    this.resize();
+  }
+  getQuality() { return this.quality; }
+  setMode(mode: SceneMode) {
+    if (this.mode === mode) return;
+    this.mode = mode;
+    const u = this.nodes.u;
+    u.shock.value = Math.max(u.shock.value, .85);
+    u.flash.value = Math.max(u.flash.value, .25);
+    if (mode === 'tree') {
+      this.nodes.gallery.unfocus();
+      if (this.target.radius > 26) this.target.radius = HOME.radius;
+    } else if (this.target.radius < 18) this.target.radius = 22;
+    this.sound.playModeTransition(mode === 'nebula');
+    this.callbacks.onModeChange?.(mode);
+  }
+  toggleMode() { this.setMode(this.mode === 'tree' ? 'nebula' : 'tree'); return this.mode; }
+  getMode() { return this.mode; }
+  setAutoRotate(enabled: boolean) { this.rotate = enabled; }
+  isAutoRotate() { return this.rotate; }
+  setCinemaMode(enabled: boolean) {
+    this.cinema = enabled;
+    document.body.classList.toggle('cinema-mode', enabled);
+  }
+  isCinemaMode() { return this.cinema; }
+  setDisplayLayout(mode: DisplayLayoutMode) { this.layout = mode; this.resize(true); }
+  getDisplayLayout() { return this.layout; }
+  getEffectiveDisplayLayout() { return this.effective; }
+  cycleDisplayLayout() {
+    this.setDisplayLayout(layouts[(layouts.indexOf(this.layout) + 1) % layouts.length]);
+    return this.layout;
+  }
+
+  replayIntro() {
+    this.setMode('tree');
+    this.nodes.gallery.unfocus();
+    this.introElapsed = this.nodes.u.intro.value = 0;
+    this.nodes.u.shock.value = .65;
+    this.sound.playIntroSwell();
+  }
+  resetCamera() {
+    this.nodes.gallery.unfocus();
+    this.target.copy(HOME);
+    this.orbit.theta = HOME.theta + (this.orbit.theta - HOME.theta) % (Math.PI * 2);
+  }
+  triggerFireworksShow(blessing: BlessingConfig) {
+    this.nodes.gallery.unfocus();
+    this.setMode('tree');
+    this.target.radius = Math.max(this.target.radius, 23);
+    this.target.phi = clamp(this.target.phi, 1.38, 1.56);
+    this.nodes.fireworks.startShow(this.nodes.gallery.getPhotos(), blessing, this.colors);
+  }
+  stopFireworksShow() { this.nodes.fireworks.stopShow(); }
+  isFireworksActive() { return this.nodes.fireworks.isActive(); }
+  setPhotos(photos: PhotoItem[]) {
+    this.nodes.setPhotos(photos);
+    this.callbacks.onPhotoCountChange?.(photos.length);
+  }
+  focusNearestPhoto() {
+    this.setMode('nebula');
+    return this.nodes.gallery.focusNearestToCamera(this.camera);
+  }
+  unfocusPhoto() {
+    if (!this.isPhotoFocused()) return;
+    this.nodes.gallery.unfocus();
+    this.sound.playPhotoFlip(false);
+  }
+  isPhotoFocused() { return this.nodes.gallery.getFocusedPhoto() !== null; }
+  scatterSparkAtNdc(x: number, y: number) {
+    if (!this.intersect(new THREE.Vector2(x, y))) return;
+    this.nodes.sparks.triggerAt(this.hit, this.colors);
+    this.nodes.u.shock.value = Math.max(this.nodes.u.shock.value, .32);
+    this.sound.playSparkChime((y + 1) * .5);
+  }
+  applyGestureState(state: GestureState, dt: number) {
+    if (!state.active) return;
+    this.target.theta -= state.deltaX * 5.2;
+    this.target.phi = clamp(this.target.phi - state.deltaY * 3.4, .58, 2.02);
+    if (state.scale > .04) {
+      this.target.radius = damp(this.target.radius, clamp(31.5 - state.scale * 55, 11.5, 30), 2.5, dt);
+    }
+  }
+  captureScreenshot() {
+    this.nodes.render();
+    return this.canvas.toDataURL('image/png');
+  }
+  getRendererBackend() { return 'webgpu' as const; }
+  getRendererAdapterLabel() { return this.adapter; }
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    cancelAnimationFrame(this.frame);
+    this.events.abort();
+    this.pointers.clear();
+    this.nodes?.dispose();
+    if (this.renderer.hasInitialized()) this.renderer.dispose();
+  }
+}

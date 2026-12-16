@@ -72,15 +72,19 @@ const ribbonFragment = `${motion}
   void main() {
     float s = st.x * 128. - time * 2.5;
     float f = st.y + .13 * sin(s + 3. * st.y) * sin(s*.27);
-    float threads = pow(.5+.5*cos(f * 19. + sin(s*.4)), 8.);
+    float threads = pow(.5+.5*cos(f * 24. + sin(s*.4)), 6.);
+    float braid = abs(st.y - .49*sin(s*.36 + side));
+    float wire = exp(-24.*braid) + .55*exp(-35.*abs(braid-.14));
     float flash = pow(.5+.5*cos(s*.51 + 2.*f), 10.);
-    float seam = exp(-abs(abs(st.y)-.86)*22.);
-    float spark = fract(sin(dot(floor(st*vec2(2200.,27.)),vec2(12.3,43.7))) * 7783.);
-    float filigree = .08 + .17*threads + .88*seam + .48*exp(-abs(f)*10.);
-    filigree *= (.75 + .56*flash + .38*edge + .35*energy + .6*pow(spark,9.));
+    float seam = exp(-abs(abs(st.y)-.77)*21.);
+    float spark = pow(.5+.5*cos(1370.*st.x+sin(61.*st.x)*16.-time*3.),12.);
+    float filigree = .062 + .17*threads + .78*seam + .4*exp(-abs(f)*9.);
+    filigree *= (.71 + .55*flash + .32*edge + .35*energy);
     vec3 tint = mix(side > 0. ? ribbonA : ribbonB, star, .16 * edge + .32*flash);
-    float fade = reveal(st.x) * (1. - smoothstep(.93,1.,abs(st.y)));
-    gl_FragColor = vec4(tint * filigree * fade * (side > 0. ? .92 : .58), 1.);
+    vec3 gold = mix(star,vec3(1.,.58,.15),.68);
+    vec3 silk = tint*filigree + gold*(.21*wire + spark*(.94*wire+.62*seam));
+    float fade = reveal(st.x) * (1. - smoothstep(.69,1.,abs(st.y))) * smoothstep(0.,.048,min(st.x,1.-st.x));
+    gl_FragColor = vec4(silk * fade * (side > 0. ? .92 : .58), 1.);
   }`;
 
 const dustVertex = `${motion}
@@ -108,7 +112,7 @@ const dustFragment = `
   }`;
 
 const crystalVertex = `${motion}
-  varying vec3 eyePos;
+  varying vec3 eyePos, facet;
   varying float seed;
   void main() {
     vec3 center = instanceMatrix[3].xyz;
@@ -117,35 +121,48 @@ const crystalVertex = `${motion}
     float scale = smoothstep(.19 + .54*h, .29 + .54*h, intro) * (1. - .38 * morph);
     vec3 jewel = mat3(instanceMatrix) * position * scale;
     float spin = seed * 12. + time * (.25 + seed * .4);
-    jewel.xz = mat2(cos(spin),sin(spin),-sin(spin),cos(spin)) * jewel.xz;
+    mat2 rotation = mat2(cos(spin),sin(spin),-sin(spin),cos(spin));
+    jewel.xz = rotation * jewel.xz;
+    vec3 n = mat3(instanceMatrix) * normal;
+    n.xz = rotation * n.xz;
+    facet = normalMatrix * n;
     center += morph * vec3(1.9*center.x + sin(spin)*3., 4.*sin(seed*39.+time*.22), center.z*1.9);
     eyePos = (modelViewMatrix * vec4(center+jewel,1.)).xyz;
     gl_Position = projectionMatrix * vec4(eyePos,1.);
   }`;
 const crystalFragment = `${motion}
-  varying vec3 eyePos;
+  varying vec3 eyePos, facet;
   varying float seed;
   void main() {
-    vec3 n = normalize(cross(dFdx(eyePos), dFdy(eyePos)));
+    vec3 n = normalize(facet);
     vec3 v = normalize(-eyePos);
     vec3 ray = reflect(-v,n);
     float fresnel = pow(1. - clamp(dot(n,v),0.,1.), 3.);
-    float spec = pow(max(0., dot(ray,normalize(vec3(-.65,.58,.72)))), 18.);
+    float key = pow(max(0., dot(ray,normalize(vec3(-.65,.58,.72)))), 28.);
+    float left = pow(max(0.,dot(ray,normalize(vec3(-.91,.42,-.51)))),16.);
+    float right = pow(max(0.,dot(ray,normalize(vec3(.8,.17,-.64)))),22.);
+    vec3 prism = .76+.24*cos(9.*dot(n,v)+seed*6.28+vec3(0.,2.09,4.19));
     float band = pow(.5+.5*cos(ray.y * 8. + sin(time + 7.*seed)),8.);
     vec3 base = seed < .33 ? accent : (seed < .64 ? ribbonA : ribbonB);
-    vec3 c = base * (.12 + .38 * max(0.,n.y) + .24*band);
-    c += star * (1.3 * fresnel + .31*band + spec * (3.5 + beat));
+    vec3 c = base * (.068 + .45 * max(0.,n.y) + .24*band);
+    c += prism * fresnel * 1.35 + star * (.19*band + key * (3.5 + beat));
+    c += vec3(.38,.75,1.)*left*1.7 + vec3(1.,.61,.25)*right*2.1;
     gl_FragColor = vec4(c,1.);
   }`;
 
 function starLayer(size: number, depth: number) {
   const vertices: number[] = [];
-  const edge = (i: number) => {
-    const r = i % 2 ? .155 : size * (i % 4 ? 1.17 : 1);
-    return [r * Math.cos(i * tau / 8), r * Math.sin(i * tau / 8), 0];
+  const edge = (i: number, face = 0) => {
+    const r = (i % 2 ? size * .31 : size * (i % 4 ? 1.17 : 1)) * (face ? .77 : 1);
+    return [r * Math.cos(i * tau / 8), r * Math.sin(i * tau / 8), face * depth * .4];
   };
-  for (let i = 0; i < 8; ++i) {
-    vertices.push(0,0,depth, ...edge(i), ...edge(i+1), 0,0,-depth, ...edge(i+1), ...edge(i));
+  // Cut a beveled girdle around both crowns. Each triangle has its own normal.
+  for (const face of [-1, 1]) {
+    for (let i = 0; i < 8; ++i) {
+      const j = i + face;
+      const a = edge(i, face), b = edge(j, face);
+      vertices.push(0,0,face*depth, ...a, ...b, ...a, ...edge(i), ...edge(j), ...a, ...edge(j), ...b);
+    }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
@@ -154,22 +171,40 @@ function starLayer(size: number, depth: number) {
 }
 
 const starVertex = `
-  varying vec3 facet;
-  varying float radius;
+  uniform float time, ring;
+  varying vec3 facet, eyePos;
+  varying vec2 local;
+  varying float bead;
   void main() {
+    vec3 p = position;
+    bead = 0.;
+    if (abs(ring) > .5) {
+      float phase = uv.x*6.2831853 - time*ring*1.14;
+      bead = exp(-108.*(1.-cos(phase*2.)));
+      p += normal * (.026*bead);
+    }
     facet = normalMatrix * normal;
-    radius = length(position.xy);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+    local = position.xy;
+    eyePos = (modelViewMatrix * vec4(p,1.)).xyz;
+    gl_Position = projectionMatrix * vec4(eyePos,1.);
   }`;
 const starFragment = `
   uniform vec3 star, ribbonA;
   uniform float beat, flash, ring;
-  varying vec3 facet;
-  varying float radius;
+  varying vec3 facet, eyePos;
+  varying vec2 local;
+  varying float bead;
   void main() {
-    float shine = max(0.,dot(normalize(facet),normalize(vec3(-.45,.65,.75))));
-    vec3 c = mix(ribbonA,star,shine) * (.58 + 2.3*shine*shine + 4.*exp(-radius*6.));
-    gl_FragColor = vec4(mix(c,ribbonA*(.5+shine),ring) * (1.+beat*.4+flash*2.),1.);
+    vec3 n = normalize(facet), viewDir = normalize(-eyePos);
+    vec3 ray = reflect(-viewDir,n);
+    float rim = pow(1.-clamp(dot(n,viewDir),0.,1.),2.);
+    float key = max(0.,dot(n,normalize(vec3(-.48,.73,.42))));
+    float glint = pow(max(0.,dot(ray,normalize(vec3(.83,-.43,-.25)))),12.);
+    vec3 gold = mix(vec3(1.,.49,.095),ribbonA,.24);
+    vec3 c = gold*(.15+.82*key*key+.49*rim);
+    c += star*(1.8*glint+.31*key*rim+5.6*exp(-dot(local,local)*248.));
+    if (abs(ring) > .5) c = gold*(.32+.67*key) + star*(3.8*bead+.36*glint);
+    gl_FragColor = vec4(c*(1.+beat*.24+flash*1.3),1.);
   }`;
 const coronaVertex = `
   varying vec2 p;
@@ -185,10 +220,14 @@ const coronaFragment = `
   varying vec2 p;
   void main() {
     float r = length(p);
-    float a = atan(p.y,p.x+.00001);
-    float rays = pow(abs(cos(a*2.)),180.) + .36 * pow(abs(cos(a*4.+time*.2)),65.);
-    float fire = 2.7*exp(-r*27.) + .22*exp(-r*5.) + .48*rays*exp(-r*5.);
-    gl_FragColor = vec4(mix(star,ribbonA,smoothstep(.05,.6,r)) * fire * (1. + beat*.64 + 4.*flash) * (1.-smoothstep(.72,1.,r)),1.);
+    vec2 q = abs(p);
+    float axes = exp(-q.y*198.-q.x*3.1) + .79*exp(-q.x*234.-q.y*4.3);
+    float blades = exp(-abs(q.x-q.y)*155.-r*5.8) * (.53+.09*sin(time*.9));
+    float fire = 1.45*exp(-r*54.) + .093*exp(-r*5.7) + (axes+blades)*.54;
+    vec3 band = (r-vec3(.439,.424,.41))*43.;
+    vec3 prism = .018*exp(-band*band) * (.56+.44*cos(7.*p.y+time*.4));
+    vec3 light = mix(star,ribbonA,smoothstep(.05,.6,r))*fire + prism;
+    gl_FragColor = vec4(light*(1.+beat*.44+3.*flash)*(1.-smoothstep(.72,1.,r)),1.);
   }`;
 
 export class RibbonAndOrnaments {
@@ -225,16 +264,15 @@ export class RibbonAndOrnaments {
     this.crystal = new THREE.ShaderMaterial({ uniforms: u, vertexShader: crystalVertex, fragmentShader: crystalFragment, toneMapped: false });
     this.group.add(this.dust, this.topper);
     this.topper.position.set(0, 6.85, 0);
-    const starShader = (ring: boolean) => new THREE.ShaderMaterial({
-      uniforms: { ...u, ring: { value: Number(ring) } }, vertexShader: starVertex, fragmentShader: starFragment, toneMapped: false,
+    const starShader = (ring: number) => new THREE.ShaderMaterial({
+      uniforms: { ...u, ring: { value: ring } }, vertexShader: starVertex, fragmentShader: starFragment, toneMapped: false,
     });
-    const gem = starShader(false);
-    const secondary = new THREE.Mesh(starLayer(.39, .22), gem);
+    const gem = starShader(0);
+    const secondary = new THREE.Mesh(starLayer(.43, .22), gem);
     secondary.rotation.z = Math.PI / 4;
     this.topper.add(new THREE.Mesh(starLayer(.62, .26), gem), secondary);
-    const gold = starShader(true);
-    for (const radius of [.69,.78]) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(radius,.012,6,128), gold);
+    for (const [i, radius] of [.69,.78].entries()) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(radius,.012,6,192), starShader(i ? -1 : 1));
       this.topper.add(ring);
       this.halo.push(ring);
     }
@@ -265,6 +303,8 @@ export class RibbonAndOrnaments {
     const dummy = new THREE.Object3D();
     const geometries = [new THREE.IcosahedronGeometry(.14, 1), new THREE.OctahedronGeometry(.16, 0)];
     geometries.forEach((geometry, shape) => {
+      // Non-indexed faces keep a single optical normal across each cut.
+      geometry.computeVertexNormals();
       const mesh = new THREE.InstancedMesh(geometry, this.crystal, Math.floor((preset.ornamentCount + 1 - shape) / 2));
       mesh.frustumCulled = false;
       for (let i = 0; i < mesh.count; i++) {

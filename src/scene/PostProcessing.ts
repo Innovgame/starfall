@@ -53,15 +53,19 @@ const upsample = `
 
 // Repeated separable horizontal gathers keep pin lights continuous along the streak.
 const streak = `
-  uniform float stridePx;
+  uniform float stridePx, coating;
   uniform vec3 tint;
   void main() {
-    vec3 c = 5. * tap(vec2(0.));
+    vec3 c = 5. * tap(vec2(0.)) * tint;
     for (int i=1; i<=4; ++i) {
       vec2 d = vec2(stridePx * float(i), 0.);
-      c += (5. - float(i)) * (tap(d) + tap(-d));
+      // Color only the widest gather, using the same taps for both coatings.
+      float edge = coating * smoothstep(1.,4.,float(i));
+      vec3 cyan = mix(tint,vec3(.31,.83,1.28),edge);
+      vec3 rose = mix(tint,vec3(1.2,.42,.68),edge);
+      c += (5. - float(i)) * (tap(d)*cyan + tap(-d)*rose);
     }
-    gl_FragColor = vec4(c * tint / 25., 1.);
+    gl_FragColor = vec4(c / 25., 1.);
   }`;
 
 const composite = `
@@ -75,7 +79,7 @@ const composite = `
   vec3 shafts(float noise) {
     if (visibility <= .001) return vec3(0.);
     vec2 delta = star - vUv;
-    float aspect = clamp(texel.y / max(texel.x, .00001), .5, 2.1);
+    float aspect = texel.y / max(texel.x, .00001);
     vec2 dir = delta * vec2(aspect, 1.);
     float angle = atan(dir.y, dir.x + .00001);
     float rays = .72 + .16 * sin(angle * 19. + time * .38) + .12 * cos(31. * angle - time * .21);
@@ -88,19 +92,25 @@ const composite = `
     return sum * tint * visibility * rays * exp(-length(dir) * 6.4) * .014;
   }
   vec3 aces(vec3 c) {
-    return clamp((c * (2.51*c + .03)) / (c * (2.43*c + .59) + .14), 0., 1.);
+    float peak = max(c.r,max(c.g,c.b));
+    float shoulder = smoothstep(.34,2.4,peak);
+    vec3 shadows = mix(vec3(.72,.79,.97),vec3(1.),smoothstep(.0,.096,peak));
+    c *= mix(shadows,vec3(1.046,1.01,.954),smoothstep(.14,1.7,peak));
+    vec3 film = clamp((c * (2.51*c + .03)) / (c * (2.43*c + .59) + .14), 0., 1.);
+    // Fade in a shared shoulder to retain channel ratios through bright bloom.
+    vec3 hue = c / max(.0001,max(c.r,max(c.g,c.b)));
+    return mix(film,hue*max(film.r,max(film.g,film.b)),.39*shoulder);
   }
   void main() {
     vec2 p = vUv - .5;
     float aspect = texel.y / max(texel.x, .00001);
     vec2 vp = vec2(p.x * min(1., 2.05 / max(aspect, 1.)), p.y);
     float r2 = dot(vp, vp);
-    vec2 offset = vp * (.0014 + .013 * shock) * (1. + r2);
+    vec2 offset = vp * (min(.001,texel.y*.76) + .013 * shock) * (1. + r2);
     vec3 c = vec3(texture2D(source,vUv+offset).r, texture2D(source,vUv).g, texture2D(source,vUv-offset).b);
     float noise = grain(gl_FragCoord.xy);
     c += texture2D(bloom,vUv).rgb * strength + texture2D(flare,vUv).rgb * .37 + shafts(noise);
     c *= exposure * (1. - .48 * smoothstep(.05,.58,r2));
-    c *= mix(vec3(.98,.99,1.055),vec3(1.045,1.012,.96),smoothstep(.1,1.2,max(c.r,max(c.g,c.b))));
     c = aces(max(c,vec3(0.)));
     c = mix(c * 12.92, 1.055 * pow(c, vec3(1./2.4)) - .055, step(vec3(.0031308), c));
     c += (noise - .5) * .018;
@@ -117,7 +127,9 @@ export class CinematicPostProcessing {
   private readonly highlight = pass(extract);
   private readonly shrink = pass(downsample);
   private readonly expand = pass(upsample, { detail: { value: null } });
-  private readonly horizontal = pass(streak, { stridePx: { value: 1 }, tint: { value: new THREE.Color() } });
+  private readonly horizontal = pass(streak, {
+    stridePx: { value: 1 }, tint: { value: new THREE.Color() }, coating: { value: 0 },
+  });
   private readonly final = pass(composite, {
     bloom: { value: null }, flare: { value: null }, star: { value: new THREE.Vector2() },
     tint: { value: new THREE.Color() }, time: { value: 0 }, visibility: { value: 0 },
@@ -172,9 +184,13 @@ export class CinematicPostProcessing {
     let light = this.down[0];
     const streakUniforms = this.horizontal.uniforms;
     streakUniforms.tint.value.setRGB(1, 1, 1);
+    streakUniforms.coating.value = 0;
     for (let i = 0; i < 4; i++) {
       streakUniforms.stridePx.value = i === 3 ? Math.min(28, light.width * .038) : i * i + 1;
-      if (i === 3) streakUniforms.tint.value.copy(params.flareTint);
+      if (i === 3) {
+        streakUniforms.tint.value.setRGB(1, .73, .42).lerp(params.flareTint, .38);
+        streakUniforms.coating.value = .68;
+      }
       this.draw(this.horizontal, light, this.streaks[i % 2]);
       light = this.streaks[i % 2];
     }

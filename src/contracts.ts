@@ -7,6 +7,7 @@ import type {
   GestureState,
   PhotoItem,
   QualityLevel,
+  RendererBackendKind,
   SceneMode,
   ThemeColorSet,
   ThemeId,
@@ -53,6 +54,8 @@ export interface ExperienceAPI {
   scatterSparkAtNdc(ndcX: number, ndcY: number): void;
   applyGestureState(state: GestureState, dt: number): void;
   captureScreenshot(): string;
+  getRendererBackend(): RendererBackendKind;
+  getRendererAdapterLabel(): string;
   dispose(): void;
 }
 

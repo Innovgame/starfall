@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       name="description"
-      content="Celestial Noel · 星穹电影级粒子圣诞树 — Interactive 3D WebGL2 Cinema Particle Christmas Tree"
+      content="Celestial Noel · 星穹电影级粒子圣诞树 — Interactive 3D WebGPU / WebGL2 Cinema Particle Christmas Tree"
     />
     <meta name="theme-color" content="#06070d" />
     <title>Celestial Noel · 星穹电影级粒子圣诞树</title>
@@ -50,6 +50,18 @@
         Merry Christmas
       </h1>
       <p id="greeting-sub" class="greeting-sub">Celestial Noel · 星穹圣诞树</p>
+      <button
+        id="btn-gpu-engine"
+        class="gpu-engine-pill is-webgl2"
+        type="button"
+        title="点击切换 WebGPU / WebGL2 渲染引擎"
+        aria-label="当前渲染引擎状态，点击切换"
+      >
+        <span class="gpu-engine-dot" aria-hidden="true"></span>
+        <span id="gpu-engine-icon" class="gpu-engine-icon" aria-hidden="true">✦</span>
+        <span id="gpu-engine-label" class="gpu-engine-label">WEBGL2 · HDR</span>
+        <span id="gpu-engine-switch-hint" class="gpu-engine-switch-hint">⇄</span>
+      </button>
     </header>
 
     <!-- Top-Right Minimal Quick-Action Vertical Rail -->
@@ -98,9 +110,9 @@
         id="btn-layout"
         class="rail-btn hud-element"
         type="button"
-        title="切换带鱼屏 / 理想双联屏模式 (W)"
-        data-tooltip="带鱼屏 / 理想联屏"
-        aria-label="切换带鱼屏与理想双联屏显示模式"
+        title="切换带鱼屏居中 / 理想双联避缝 / 标准视口 (W)"
+        data-tooltip="带鱼屏居中 / 理想双联"
+        aria-label="切换带鱼屏居中与理想双联屏显示模式"
         aria-pressed="false"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -166,6 +178,42 @@
         </svg>
       </button>
     </aside>
+
+    <!-- Ultrawide Panoramic Layout Segmented Micro-Switch (21:9 / 32:9 & Li Auto Dual-Screen) -->
+    <div
+      id="ultrawide-mode-bar"
+      class="ultrawide-mode-bar hud-element"
+      role="group"
+      aria-label="带鱼屏与理想双联屏布局切换"
+    >
+      <button
+        id="btn-uw-center"
+        class="uw-mode-btn"
+        type="button"
+        title="将圣诞树与控制栏居于带鱼屏正中央"
+        aria-pressed="false"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2.5" y="6" width="19" height="12" rx="2.5" />
+          <rect x="8.5" y="9" width="7" height="6" rx="1.2" fill="currentColor" stroke="none" opacity="0.88" />
+        </svg>
+        <span>带鱼屏居中</span>
+      </button>
+      <button
+        id="btn-uw-liauto"
+        class="uw-mode-btn"
+        type="button"
+        title="左屏圣诞树 · 右屏副驾礼遇 · 自动避开双联屏中缝"
+        aria-pressed="false"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2.5" y="6" width="19" height="12" rx="2.5" />
+          <line x1="12" y1="6" x2="12" y2="18" stroke-dasharray="2 2" />
+          <circle cx="7.5" cy="12" r="1.8" fill="currentColor" stroke="none" />
+        </svg>
+        <span>理想双联</span>
+      </button>
+    </div>
 
     <!-- Floating Status Toast -->
     <div id="status-toast" class="status-toast" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -479,6 +527,9 @@
         <span id="liauto-theme-pill" class="liauto-theme-pill">粉金星河</span>
       </div>
       <div class="liauto-quick-grid">
+        <button id="btn-liauto-center" class="liauto-action-btn liauto-action-center" type="button">
+          ⊞ 切换场景居中显示
+        </button>
         <button id="btn-liauto-fireworks" class="liauto-action-btn" type="button">✦ 燃放烟花秀</button>
         <button id="btn-liauto-nebula" class="liauto-action-btn" type="button">✧ 切换星云画廊</button>
         <button id="btn-liauto-music" class="liauto-action-btn" type="button">♪ 切换乐章</button>

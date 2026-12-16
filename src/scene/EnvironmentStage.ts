@@ -75,9 +75,36 @@ const auroraFragment = `${shared}${noise}
     float fine = field(p*162. + v*.76);
     float h = v - .11*folds;
     float fade = smoothstep(-.003,.09,h) * (1.-smoothstep(.12,.88,h));
-    float curtainLight = fade * (.055 + .945*folds*folds) * (.5 + .5*fine);
-    vec3 c = mix(auroraA,auroraB, .5+.45*sin(5.*a + 3.*v + layer*3. + time*.1));
-    gl_FragColor = vec4(c * curtainLight * (.094 + .032*energy) * (1.-.68*morph),1.);
+    float shimmer = .64+.36*sin(37.*a+fine*5.-time*1.1);
+    float rays = fine*fine*(.82+.86*shimmer);
+    float curtainLight = fade * (.046 + .954*folds*folds) * (.41 + rays);
+    float gradient = smoothstep(-.72,.77,sin(5.*a+3.*v+layer*3.+time*.1)+.52*(v-.25));
+    vec3 c = mix(mix(auroraA,vec3(.035,.95,.49),.14),mix(auroraB,vec3(1.,.46,.21),.18),gradient);
+    vec3 upper = mix(star,vec3(.24,.46,1.),.67)*smoothstep(.16,.62,h)*fade*(.1+.48*rays);
+    gl_FragColor = vec4((c*curtainLight+upper*.23) * (.134 + .041*energy) * (1.-.68*morph),1.);
+  }`;
+
+// An axial slice keeps the scattering profile centered around the trunk at every azimuth.
+const plumeVertex = `
+  varying vec2 column;
+  void main() {
+    column = vec2(uv.x*2.-1.,uv.y);
+    vec2 right = normalize(vec2(cameraPosition.z,-cameraPosition.x));
+    vec2 span = right * column.x * mix(6.2,1.65,uv.y);
+    vec3 p = vec3(span.x,-6.55+14.05*uv.y,span.y);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.);
+  }`;
+const plumeFragment = `${shared}
+  varying vec2 column;
+  void main() {
+    float h = column.y;
+    float rise = smoothstep(.09+.48*h,.32+.48*h,intro);
+    float envelope = smoothstep(.015,.16,h)*(1.-smoothstep(.79,1.,h));
+    float x = column.x + .038*sin(13.*h-time*.46);
+    float pulse = .84+.16*sin(24.*h-time*1.4+3.*x);
+    vec3 warm = mix(secondary,vec3(1.,.57,.23),.47);
+    vec3 halo = primary*.041*exp(-5.*x*x) + warm*.066*exp(-27.*x*x)*pulse;
+    gl_FragColor = vec4(halo*rise*envelope*(1.-smoothstep(.0,.82,morph))*(1.+.29*energy),1.);
   }`;
 
 const floorVertex = `
@@ -92,20 +119,55 @@ const floorVertex = `
 const floorFragment = `${shared}${noise}
   varying vec2 ground;
   varying vec3 sight;
+  // Project through the ice onto a virtual, inverted tree at the origin.
+  vec3 mirrorLight(float ice) {
+    float distanceXZ = max(length(cameraPosition.xz),.001);
+    vec2 axis = cameraPosition.xz/distanceXZ;
+    float z = dot(ground,axis);
+    float scale = distanceXZ/max(distanceXZ-z,.05);
+    float h = z*scale*max(sight.y,0.)/(12.9*distanceXZ);
+    float x = dot(ground,vec2(axis.y,-axis.x))*scale;
+    float frost = field(vec2(x*.87+time*.17,z*9.-time*.54));
+    x += (.19+.61*clamp(h,0.,1.))*(frost*2.-1.)+.09*sin(z*18.+time);
+    float width = mix(4.95,.35,smoothstep(-.05,1.,h))*(1.+.045*sin(h*57.));
+    float u = x/width;
+    float body = exp(-2.3*u*u);
+    float tier = .5+.5*cos(h*57.+ice*1.7);
+    vec3 c = primary*body*(.048+.044*tier) + secondary*.112*exp(-16.*u*u);
+    float fade = smoothstep(-.065,.05,h)*(1.-smoothstep(.76,1.09,h))*smoothstep(0.,.85,sight.y);
+    return c*fade*(.35+frost*frost*1.64)*smoothstep(.17+.51*h,.35+.51*h,intro);
+  }
   void main() {
     float r = length(ground);
+    float span = r/wideSpan;
     float ice = field(ground*vec2(4.,16.));
-    float ripple = pow(.5+.5*cos(9.*r - 1.5*time + ice*1.7), 8.);
+    float ripple = pow(.5+.5*cos(8.4*span - 1.5*time + ice*.91), 14.);
     float front = abs(r - 19.*(1.-shock));
     float ring = exp(-front*4.) * shock + exp(-abs(r - intro*23.)*4.) * (1.-smoothstep(.46,.91,intro));
-    vec3 reflection = reflect(-normalize(sight),vec3(0.,1.,0.));
-    vec3 center = normalize(vec3(-ground.x,4.,-ground.y));
-    float specular = pow(max(0.,dot(reflection,center)), 17.) * (.3+.7*ice);
-    float pool = exp(-r*r*.05);
-    vec3 color = galaxyBase * (.012 + .073*pool + ripple*.052*exp(-.13*r));
-    color += secondary * (.058*specular + .092*exp(-r*.72) + .55*ring);
-    color *= (1.-smoothstep(9.*wideSpan,21.9*wideSpan,r)) * (1.-.96*morph);
+    float phase = 1.72*log(max(r,.035))+.45*time/(1.+.17*r);
+    vec2 arm = ground/max(r,.035);
+    float spiral = dot(arm,vec2(cos(phase),sin(phase)));
+    float vortex = pow(abs(2.*spiral*spiral-1.),5.);
+    float pool = exp(-span*span*.05);
+    vec3 color = galaxyBase * (.009 + .032*pool + ripple*.073*exp(-.115*span));
+    color += secondary * (.068*vortex*pool + .55*ring) + star*.31*exp(-span*2.3);
+    color += mirrorLight(ice);
+    color *= (1.-smoothstep(9.,21.9,span)) * (1.-morph);
     gl_FragColor = vec4(color,1.);
+  }`;
+
+const mistFragment = `${shared}${noise}
+  varying vec2 ground;
+  void main() {
+    vec2 p = ground/wideSpan;
+    float r = length(p);
+    float angle = time*.055+.36*r;
+    p = mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*p;
+    float eddy = field(p*.55+time*.071);
+    float wisp = field(p*vec2(.49,1.21)+eddy*1.8-vec2(.09*time,0.));
+    float density = smoothstep(.23,.91,wisp)*(.35+.65*eddy)*(1.-smoothstep(3.,10.,r));
+    vec3 frost = mix(primary,secondary,eddy)*.052*mix(.62,1.,smoothstep(.04,.5,intro));
+    gl_FragColor = vec4(frost*density*(1.-morph),1.);
   }`;
 
 const clouds = ['pool', 'stars', 'snow'] as const;
@@ -203,6 +265,8 @@ function seeds(count: number, spiral: boolean) {
 
 export class EnvironmentStage {
   readonly group = new THREE.Group();
+  private readonly groundLayers = new THREE.Group();
+  private readonly plume: THREE.Mesh;
   private readonly particles = new Map<Cloud, THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>>();
   private readonly uniforms = {
     time: { value: 0 }, intro: { value: 0 }, morph: { value: 0 }, energy: { value: 0 }, shock: { value: 0 },
@@ -233,7 +297,13 @@ export class EnvironmentStage {
     const floor = new THREE.Mesh(new THREE.CircleGeometry(38, 128), shader(floorVertex, floorFragment));
     floor.position.y = -6.05;
     floor.rotation.x = -Math.PI / 2;
-    this.group.add(floor);
+    const mist = new THREE.Mesh(new THREE.CircleGeometry(17, 64), shader(floorVertex, mistFragment));
+    mist.rotation.x = -Math.PI / 2;
+    mist.position.y = -5.85;
+    this.plume = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shader(plumeVertex, plumeFragment));
+    this.plume.frustumCulled = false;
+    this.groundLayers.add(floor, mist);
+    this.group.add(this.groundLayers, this.plume);
     for (const name of clouds) {
       const material = shader(pointVertex, pointFragment);
       material.defines = { [name.toUpperCase()]: 1 };
@@ -243,7 +313,7 @@ export class EnvironmentStage {
         this.uniforms.pixels.value = (renderer.getRenderTarget()?.height ?? renderer.domElement.height) * .5 * camera.projectionMatrix.elements[5];
       };
       this.particles.set(name, points);
-      this.group.add(points);
+      (name === 'pool' ? this.groundLayers : this.group).add(points);
     }
     for (let i = 0; i < 5; i++) {
       const meteor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.6), shader(meteorVertex, meteorFragment, { indexSeed: { value: i } }));
@@ -279,6 +349,8 @@ export class EnvironmentStage {
     u.energy.value = params.audio.energy;
     u.shock.value = params.shockwave;
     u.wideSpan.value = params.wideSpan ?? 1;
+    this.plume.visible = params.introProgress > .09 && params.morph < .82;
+    this.groundLayers.visible = params.morph < .9999;
   }
 
   dispose(): void {
@@ -289,6 +361,7 @@ export class EnvironmentStage {
       }
     });
     this.particles.clear();
+    this.groundLayers.clear();
     this.group.clear();
   }
 }

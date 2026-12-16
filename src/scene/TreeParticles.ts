@@ -24,6 +24,8 @@ function buildTree(count: number) {
   const role = new Float32Array(count);
   const phase = new Float32Array(count);
   const height = new Float32Array(count);
+  // Fixed coordinates on each shape, packed so rotation never slides the color bands.
+  const profile = new Uint8Array(count * 3);
   for (let i = 0; i < count; i++) {
     const kind = (i * 37) % 100;
     const k = role[i] = kind < 48 ? 0 : kind < 68 ? 1 : kind < 82 ? 2 : kind < 92 ? 3 : 4;
@@ -33,6 +35,7 @@ function buildTree(count: number) {
     if (k === 0 || k === 3) {
       const reach = k === 3 ? .62 + .38 * rand() : .06 + .94 * Math.sqrt(rand());
       const branch = bough(tier, arm, reach);
+      profile[i * 3] = Math.round(reach * 255);
       // Paired secondary shoots feather out, narrowing at the end of each frond.
       const feather = Math.sin(Math.floor(reach * 19) * 2.4) * .045 + spread() * .095;
       a = branch.angle + feather * (1.4 - reach * .8);
@@ -72,7 +75,10 @@ function buildTree(count: number) {
     } else {
       const distance = rand();
       r = 2 + 19 * distance ** 1.45;
-      a = Math.floor(rand() * 4) * tau / 4 + 2.55 * Math.log(r / 2) + spread() * .36;
+      const arm = Math.floor(rand() * 4);
+      const offset = spread();
+      a = arm * tau / 4 + 2.55 * Math.log(r / 2) + offset * .36;
+      profile[i * 3 + 1] = Math.round(255 * Math.exp(-offset * offset * 4));
       x = r * Math.cos(a); z = r * Math.sin(a);
       y = spread() * (1 + 2 * distance) + Math.sin(a * 2 + r * .28) * .44;
       if (rand() < .16) { x = spread() * 3.6; z = spread() * 1.6; y = spread() * 1.55; }
@@ -82,6 +88,7 @@ function buildTree(count: number) {
       y = .6 * oldZ + .8 * y;
     }
     galaxy[i * 3] = x; galaxy[i * 3 + 1] = y; galaxy[i * 3 + 2] = z;
+    profile[i * 3 + 2] = Math.round(255 * Math.min(1, Math.hypot(x, y, z) / 22));
   }
   const geometry = new THREE.BufferGeometry();
   const pos = new THREE.BufferAttribute(tree, 3);
@@ -93,11 +100,12 @@ function buildTree(count: number) {
   geometry.setAttribute('aRole', new THREE.BufferAttribute(role, 1));
   geometry.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
   geometry.setAttribute('aHeightNorm', new THREE.BufferAttribute(height, 1));
+  geometry.setAttribute('aProfile', new THREE.BufferAttribute(profile, 3, true));
   return geometry;
 }
 
 const vertex = `
-  attribute vec3 aTreePos, aNebulaPos;
+  attribute vec3 aTreePos, aNebulaPos, aProfile;
   attribute float aRandom, aSize, aRole, aPhase, aHeightNorm;
   uniform float time, intro, morph, shock, bass, shimmer, density, screenHeight;
   uniform vec3 primary, secondary, accent, star, pointer;
@@ -138,27 +146,47 @@ const vertex = `
     blur = smoothstep(4.,17.,abs(d-20.));
     float sparkle = pow(.5+.5*sin(shimmer * (.7+aRandom) + aPhase), 14.);
     float intensity = (.11 + .38 * aRandom) * (1. + .35 * bass);
-    vec3 tint = mix(primary,secondary,.15 * aRandom);
+    vec3 champagne = mix(mix(secondary,star,.32),vec3(1.,.61,.22),.42);
+    vec3 tint = primary;
     diamond = 0.;
     float diameter = .099;
     if (aRole > 3.5) {
       tint = mix(primary,accent,aRandom);
       intensity = (.15 + .6 * sparkle) * sin(3.14159 * fract(aRandom + time * (.055 + .03 * aSize)));
     } else if (aRole > 2.5) {
-      tint = mix(accent,star,aRandom);
+      float flash = sparkle * pow(aRandom, 3.);
+      tint = mix(mix(primary,accent,.32),champagne,.45*aRandom);
       diamond = 1.;
-      diameter = .105 + .24 * sparkle * pow(aRandom, 5.);
-      intensity = .16 + 3.6 * sparkle * pow(aRandom, 3.);
+      diameter = .11 + .38 * flash * aRandom;
+      intensity = .13 + 4.3 * flash;
     } else if (aRole > 1.5) {
       tint = mix(secondary, star, .2);
       intensity = .22 + .82 * sparkle;
       diameter = .076;
     } else if (aRole > .5) {
-      tint = mix(primary, secondary, .38 + .25 * sin(h * 31. - time));
-      intensity = (.038 + .052 * aRandom) * (1. + bass * .7);
-      diameter = .08;
+      float vein = pow(.5 + .5 * sin(h * 31. - time * 2.2 + aRandom * .7), 4.);
+      tint = mix(champagne,star,.4*vein);
+      intensity = (.041 + .044 * aRandom + .086 * vein) * (1. + bass * .7);
+      diameter = .087;
+    } else {
+      float reach = aProfile.x;
+      float tip = smoothstep(.78,1.,reach);
+      vec3 radial = normalize(vec3(aTreePos.x,.01,aTreePos.z));
+      float front = smoothstep(-.8,.7,dot(mat3(modelViewMatrix)*radial,normalize(-mv.xyz)));
+      vec3 root = primary * vec3(.32,.44,.72) + vec3(.008,.019,.062);
+      tint = mix(root, primary, smoothstep(.22,.72,reach));
+      tint = mix(tint,champagne,tip*(.12+.46*aRandom));
+      intensity *= mix(.48,1.26,front) * (.54 + .6*reach + .4*tip);
     }
-    tint = mix(tint, mix(primary,accent,.5+.5*sin(aPhase + length(universe)*.6)), .55*morph);
+    if (morph > .001) {
+      float ridge = aProfile.y, radius = aProfile.z;
+      vec3 dust = mix(vec3(.055,.17,1.),vec3(.43,.09,.95),aRandom);
+      vec3 arms = mix(mix(primary,accent,.32),primary,ridge);
+      arms = mix(arms,dust,smoothstep(.45,.94,radius) * (1.-.27*ridge));
+      tint = mix(tint,mix(champagne,arms,smoothstep(.07,.31,radius)),morph);
+      intensity *= mix(1.,.74+.53*ridge,morph);
+    }
+    if (diamond > .5) tint = mix(tint,vec3(1.,.95,.79),smoothstep(.92,3.9,intensity));
     glow = (tint * intensity + ignition * vec3(1.,.58,.19) * .68 + star * attraction * .46)
          * (1. + .18 * sin(wave * 1.4)) * (1. + 1.35 * morph) * density
          * rising * mix(.045,1.,flight) * smoothstep(.5,4.,d);
@@ -175,9 +203,10 @@ const fragment = `
     float r2 = dot(p,p);
     float halo = .2 * exp(-5. * r2) + .94 * exp(-20. * r2);
     if (diamond > .5) {
-      float core = 1. - smoothstep(.035,.26,p.x + p.y);
-      float rays = exp(-min(p.x,p.y)*36.) * pow(max(0.,1.-max(p.x,p.y)),2.);
-      halo = .35 * halo + core + .82 * rays;
+      float core = 1. - smoothstep(.028,.21,p.x + p.y);
+      float axial = max(p.x,p.y);
+      float rays = exp(-min(p.x,p.y)*(38.+36.*axial)) * (1.-smoothstep(.02,1.,axial));
+      halo = .23 * halo + 1.25 * core + .96 * rays;
     }
     halo = mix(halo, .14 * (1. - smoothstep(.42,1.,r2)), blur * .72);
     gl_FragColor = vec4(glow * halo, 1.);

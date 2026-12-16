@@ -15,6 +15,7 @@ import type {
   EffectiveDisplayLayout,
   PhotoItem,
   QualityLevel,
+  RendererBackendKind,
   SceneMode,
   ThemeId,
 } from '../types';
@@ -31,6 +32,7 @@ export interface ControlsDeps {
   initialPhotos: PhotoItem[];
   onBlessingChange: (b: BlessingConfig) => void;
   onPhotosChange: (p: PhotoItem[]) => void;
+  webgpuSupported?: boolean;
 }
 
 export class Controls {
@@ -40,16 +42,29 @@ export class Controls {
   private blessing: BlessingConfig;
   private photos: PhotoItem[];
   private toastTimer: number | null = null;
+  private reloadTimer: number | null = null;
   private currentShareUrl = '';
   private hudHidden = false;
   private immersivePseudoFullscreen = false;
   private greetingBackup = '';
   private customQrs: CustomQrStore = loadCustomQrs();
   private activeCommunityTab: 'group' | 'tip' = 'group';
+  private currentRendererBackend: RendererBackendKind = 'webgl2';
+  private webgpuSupported = false;
+  private isSwitchingRenderer = false;
 
   // Cached DOM references (matching index.html 100%)
   private readonly greetingEl = document.getElementById('greeting');
   private readonly toastEl = document.getElementById('status-toast');
+  private readonly btnGpuEngine = document.getElementById('btn-gpu-engine') as HTMLButtonElement | null;
+  private readonly gpuEngineIcon = document.getElementById('gpu-engine-icon');
+  private readonly gpuEngineLabel = document.getElementById('gpu-engine-label');
+  private readonly gpuEngineSwitchHint = document.getElementById('gpu-engine-switch-hint');
+
+  // Ultrawide segmented 2-way micro-switch
+  private readonly ultrawideModeBar = document.getElementById('ultrawide-mode-bar');
+  private readonly btnUwCenter = document.getElementById('btn-uw-center') as HTMLButtonElement | null;
+  private readonly btnUwLiauto = document.getElementById('btn-uw-liauto') as HTMLButtonElement | null;
 
   // Top-right rail
   private readonly btnSound = document.getElementById('btn-sound') as HTMLButtonElement | null;
@@ -86,6 +101,7 @@ export class Controls {
   private readonly liautoLines = document.getElementById('liauto-lines');
   private readonly liautoSender = document.getElementById('liauto-sender');
   private readonly liautoThemePill = document.getElementById('liauto-theme-pill');
+  private readonly btnLiautoCenter = document.getElementById('btn-liauto-center') as HTMLButtonElement | null;
   private readonly btnLiautoFireworks = document.getElementById('btn-liauto-fireworks') as HTMLButtonElement | null;
   private readonly btnLiautoNebula = document.getElementById('btn-liauto-nebula') as HTMLButtonElement | null;
   private readonly btnLiautoMusic = document.getElementById('btn-liauto-music') as HTMLButtonElement | null;
@@ -217,20 +233,88 @@ export class Controls {
   }
 
   public syncDisplayLayout(mode: DisplayLayoutMode, effective: EffectiveDisplayLayout): void {
+    this.syncUltrawideViewportClass();
+
     const isWide = effective !== 'standard';
     this.btnLayout?.classList.toggle('active', isWide);
     this.btnLayout?.setAttribute('aria-pressed', String(isWide));
 
     const labelMap: Record<EffectiveDisplayLayout, string> = {
       standard: '标准视口',
-      ultrawide: '带鱼屏全景',
-      'liauto-dual': '理想双联屏',
+      ultrawide: '带鱼屏居中',
+      'liauto-dual': '理想双联避缝',
     };
     if (this.btnLayout) {
-      const prefix = mode === 'auto' ? '自动 · ' : '';
-      this.btnLayout.dataset.tooltip = `${prefix}${labelMap[effective]}`;
+      const prefix = mode === 'auto' ? '智能适配 · ' : '';
+      const tip = `${prefix}${labelMap[effective]}`;
+      this.btnLayout.dataset.tooltip = tip;
+      this.btnLayout.title = `${tip} (W)`;
     }
+
+    const isCenterWide = effective === 'ultrawide';
+    const isLiautoDual = effective === 'liauto-dual';
+
+    this.btnUwCenter?.classList.toggle('active', isCenterWide);
+    this.btnUwCenter?.setAttribute('aria-pressed', String(isCenterWide));
+    this.btnUwLiauto?.classList.toggle('active', isLiautoDual);
+    this.btnUwLiauto?.setAttribute('aria-pressed', String(isLiautoDual));
+    if (this.ultrawideModeBar) {
+      this.ultrawideModeBar.dataset.layout = effective;
+    }
+
     this.syncLiautoWingContent();
+  }
+
+  public syncRendererBackend(
+    backend: RendererBackendKind,
+    adapterLabel: string,
+    webgpuSupported: boolean
+  ): void {
+    this.currentRendererBackend = backend;
+    this.webgpuSupported = webgpuSupported || backend === 'webgpu';
+
+    const trimmed = adapterLabel.trim();
+    const isWebGpu = backend === 'webgpu';
+
+    const displayLabel = isWebGpu
+      ? trimmed
+        ? /webgpu/i.test(trimmed)
+          ? trimmed.toUpperCase()
+          : `WEBGPU · ${trimmed.toUpperCase()}`
+        : 'WEBGPU · NEXT'
+      : trimmed
+        ? /webgl/i.test(trimmed)
+          ? trimmed.toUpperCase()
+          : `WEBGL2 · ${trimmed.toUpperCase()}`
+        : 'WEBGL2 · HDR';
+
+    if (this.gpuEngineIcon) {
+      this.gpuEngineIcon.textContent = isWebGpu ? '⚡' : '✦';
+    }
+    if (this.gpuEngineLabel) {
+      this.gpuEngineLabel.textContent = displayLabel;
+    }
+    if (this.gpuEngineSwitchHint) {
+      this.gpuEngineSwitchHint.textContent = isWebGpu
+        ? '⇄ GL2'
+        : this.webgpuSupported
+          ? '⇄ GPU'
+          : 'HDR';
+    }
+    if (this.btnGpuEngine) {
+      this.btnGpuEngine.classList.toggle('is-webgpu', isWebGpu);
+      this.btnGpuEngine.classList.toggle('is-webgl2', !isWebGpu);
+      this.btnGpuEngine.classList.toggle('is-fallback-only', !isWebGpu && !this.webgpuSupported);
+      this.btnGpuEngine.dataset.backend = backend;
+
+      const tooltip = isWebGpu
+        ? '当前运行 WebGPU 引擎，点击可切换回 WebGL2 HDR 引擎'
+        : this.webgpuSupported
+          ? '当前运行 WebGL2 HDR 引擎，点击可切换体验 WebGPU 引擎'
+          : '当前浏览器不支持 WebGPU，已自动优雅降级为 WebGL2 HDR 电影渲染引擎';
+      this.btnGpuEngine.title = tooltip;
+      this.btnGpuEngine.setAttribute('aria-label', `${displayLabel} — ${tooltip}`);
+    }
   }
 
   public dispose(): void {
@@ -238,6 +322,10 @@ export class Controls {
     if (this.toastTimer !== null) {
       window.clearTimeout(this.toastTimer);
       this.toastTimer = null;
+    }
+    if (this.reloadTimer !== null) {
+      window.clearTimeout(this.reloadTimer);
+      this.reloadTimer = null;
     }
   }
 
@@ -257,6 +345,13 @@ export class Controls {
       this.deps.experience.getDisplayLayout(),
       this.deps.experience.getEffectiveDisplayLayout()
     );
+    const initialBackend = this.deps.experience.getRendererBackend();
+    const initialAdapter = this.deps.experience.getRendererAdapterLabel();
+    const initialWebGpuSupported =
+      typeof this.deps.webgpuSupported === 'boolean'
+        ? this.deps.webgpuSupported
+        : this.detectNavigatorGpu();
+    this.syncRendererBackend(initialBackend, initialAdapter, initialWebGpuSupported);
     this.syncCamUI(this.deps.handController.isActive());
     this.hydrateCommunityText();
     this.syncLiautoWingContent();
@@ -337,7 +432,10 @@ export class Controls {
       { signal }
     );
 
-    // 2. Top-Right Quick Rail
+    // 2. Top-Right Quick Rail & GPU Engine / Ultrawide Switchers
+    this.btnGpuEngine?.addEventListener('click', () => this.handleToggleRendererBackend(), { signal });
+    this.btnUwCenter?.addEventListener('click', () => this.handleSetDisplayLayout('ultrawide'), { signal });
+    this.btnUwLiauto?.addEventListener('click', () => this.handleSetDisplayLayout('liauto-dual'), { signal });
     this.btnSound?.addEventListener('click', () => void this.handleToggleSound(), { signal });
     this.btnCinema?.addEventListener('click', () => this.handleToggleCinema(), { signal });
     this.btnLayout?.addEventListener('click', () => this.handleCycleDisplayLayout(), { signal });
@@ -427,6 +525,11 @@ export class Controls {
         this.liautoWing?.classList.remove('collapsed');
         this.btnLiautoRestore?.classList.add('hidden');
       },
+      { signal }
+    );
+    this.btnLiautoCenter?.addEventListener(
+      'click',
+      () => this.handleSetDisplayLayout('ultrawide'),
       { signal }
     );
     this.btnLiautoFireworks?.addEventListener('click', () => this.handleToggleFireworks(), { signal });
@@ -586,6 +689,7 @@ export class Controls {
     document.addEventListener('fullscreenchange', syncFs, { signal });
     document.addEventListener('webkitfullscreenchange', syncFs as EventListener, { signal });
 
+    window.addEventListener('resize', () => this.syncUltrawideViewportClass(), { signal });
     window.addEventListener('keydown', (e) => this.handleKeydown(e), { signal });
   }
 
@@ -724,6 +828,67 @@ export class Controls {
     this.showToast('镜头视角已归位');
   }
 
+  private detectNavigatorGpu(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    const nav = navigator as Navigator & { gpu?: unknown };
+    return Boolean(nav.gpu);
+  }
+
+  private syncUltrawideViewportClass(): void {
+    const aspect = Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight);
+    document.body.classList.toggle('has-ultrawide-viewport', aspect >= 2.05);
+  }
+
+  private reloadWithRenderer(target: RendererBackendKind): void {
+    const url = new URL(window.location.href);
+    url.searchParams.set('renderer', target);
+    // Preserves path, existing query parameters, and #share= hash intact
+    this.reloadTimer = window.setTimeout(() => {
+      window.location.assign(url.toString());
+    }, 180);
+  }
+
+  private handleToggleRendererBackend(): void {
+    if (this.isSwitchingRenderer) return;
+
+    if (this.currentRendererBackend === 'webgpu') {
+      this.isSwitchingRenderer = true;
+      this.deps.sound.playSparkChime(0.12);
+      this.showToast('正在切换至 WebGL2 HDR 电影渲染引擎…', 2200);
+      this.reloadWithRenderer('webgl2');
+      return;
+    }
+
+    if (this.webgpuSupported) {
+      this.isSwitchingRenderer = true;
+      this.deps.sound.playSparkChime(0.24);
+      this.showToast('正在切换至 WebGPU 下一代粒子渲染引擎…', 2200);
+      this.reloadWithRenderer('webgpu');
+      return;
+    }
+
+    this.showToast('当前浏览器不支持 WebGPU，已自动优雅降级为 WebGL2 HDR 电影渲染引擎', 3800);
+  }
+
+  private handleSetDisplayLayout(mode: DisplayLayoutMode): void {
+    this.deps.experience.setDisplayLayout(mode);
+    if (mode === 'liauto-dual') {
+      this.liautoWing?.classList.remove('collapsed');
+      this.btnLiautoRestore?.classList.add('hidden');
+    }
+    const effective = this.deps.experience.getEffectiveDisplayLayout();
+    this.syncDisplayLayout(mode, effective);
+    this.deps.sound.playSparkChime(0.16);
+
+    const toastMap: Record<DisplayLayoutMode, string> = {
+      auto: `视口模式：智能适配（当前 ${effective === 'liauto-dual' ? '理想双联避缝' : effective === 'ultrawide' ? '带鱼屏居中' : '标准视口'}）`,
+      ultrawide: '视口模式：带鱼屏居中显示（圣诞树与控制栏居于屏幕正中）',
+      'liauto-dual': '视口模式：理想双联避缝（左屏圣诞树 · 右屏副驾礼遇）',
+      standard: '视口模式：标准 16:9 居中视口',
+    };
+    this.showToast(toastMap[mode], 3200);
+  }
+
   private handleCycleDisplayLayout(): void {
     const mode = this.deps.experience.cycleDisplayLayout();
     const effective = this.deps.experience.getEffectiveDisplayLayout();
@@ -731,9 +896,9 @@ export class Controls {
     this.deps.sound.playSparkChime(0.15);
 
     const toastMap: Record<DisplayLayoutMode, string> = {
-      auto: `视口模式：智能自适应（当前 ${effective === 'liauto-dual' ? '理想双联屏' : effective === 'ultrawide' ? '带鱼屏全景' : '标准视口'}）`,
-      ultrawide: '视口模式：21:9 / 32:9 带鱼屏全景展开',
-      'liauto-dual': '视口模式：理想汽车双联屏（左树右副驾礼遇，自动避开中缝）',
+      auto: `视口模式：智能适配（当前 ${effective === 'liauto-dual' ? '理想双联避缝' : effective === 'ultrawide' ? '带鱼屏居中' : '标准视口'}）`,
+      ultrawide: '视口模式：带鱼屏居中显示（21:9 / 32:9 全景居中）',
+      'liauto-dual': '视口模式：理想双联避缝（左树右副驾礼遇，自动避开中缝）',
       standard: '视口模式：标准 16:9 居中视口',
     };
     this.showToast(toastMap[mode], 3400);

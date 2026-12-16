@@ -441,7 +441,8 @@ body.hud-hidden #btn-hud-toggle .icon-eye-closed {
   text-overflow: ellipsis;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.32s var(--ease-cinema), transform 0.38s var(--ease-cinema);
+  transition: left 0.65s var(--ease-cinema), opacity 0.32s var(--ease-cinema),
+    transform 0.38s var(--ease-cinema);
 }
 
 .status-toast.visible {
@@ -694,6 +695,8 @@ body.hud-hidden #btn-hud-toggle .icon-eye-closed {
   white-space: nowrap;
   pointer-events: none;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+  transition: left 0.65s var(--ease-cinema), opacity 0.48s var(--ease-cinema),
+    transform 0.55s var(--ease-cinema), filter 0.45s ease;
 }
 
 .micro-hint kbd {
@@ -2024,10 +2027,10 @@ body.is-liauto-dual .liauto-wing:not(.collapsed) {
 
 .liauto-restore-pill {
   position: fixed;
-  right: calc(74px + var(--safe-right));
-  top: calc(24px + var(--safe-top));
+  right: calc(78px + var(--safe-right));
+  top: calc(72px + var(--safe-top));
   z-index: 23;
-  height: 38px;
+  height: 36px;
   padding: 0 16px;
   border-radius: 999px;
   font-size: 12px;
@@ -2035,9 +2038,11 @@ body.is-liauto-dual .liauto-wing:not(.collapsed) {
   color: var(--gold-200);
   background: rgba(10, 12, 22, 0.66);
   backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   border: 1px solid rgba(255, 218, 152, 0.28);
   cursor: pointer;
-  transition: opacity 0.3s ease, transform 0.25s var(--ease-cinema), background 0.2s ease;
+  transition: top 0.65s var(--ease-cinema), opacity 0.3s ease,
+    transform 0.25s var(--ease-cinema), background 0.2s ease;
 }
 
 .liauto-restore-pill:hover {
@@ -2369,6 +2374,389 @@ body.is-liauto-dual .status-toast {
   }
 
   .liauto-wing {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   V3 Cinema UX Upgrades: GPU Engine Badge & Ultrawide Center / Li Auto Toggle
+   ========================================================================== */
+
+/* Live GPU Rendering Engine Cinema Spec Micro-Pill */
+.gpu-engine-pill {
+  margin-top: 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px 0 8px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-display);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  backdrop-filter: blur(16px) saturate(145%);
+  -webkit-backdrop-filter: blur(16px) saturate(145%);
+  transition:
+    transform 0.24s var(--ease-spring),
+    border-color 0.25s ease,
+    background 0.25s ease,
+    box-shadow 0.25s ease,
+    color 0.25s ease;
+}
+
+.gpu-engine-pill:hover {
+  transform: translateY(-1px);
+}
+
+.gpu-engine-pill:active {
+  transform: scale(0.97);
+}
+
+.gpu-engine-dot {
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.gpu-engine-icon {
+  font-size: 10.5px;
+  line-height: 1;
+}
+
+.gpu-engine-label {
+  line-height: 1;
+}
+
+.gpu-engine-switch-hint {
+  margin-left: 2px;
+  padding-left: 6px;
+  border-left: 1px solid rgba(255, 224, 168, 0.22);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0;
+  opacity: 0.52;
+  transition: opacity 0.22s ease, transform 0.22s var(--ease-spring);
+}
+
+.gpu-engine-pill:hover .gpu-engine-switch-hint {
+  opacity: 0.96;
+  transform: translateX(1px);
+}
+
+/* WebGPU Active Theme: Luminescent Aurora-Cyan + Champagne Gold */
+.gpu-engine-pill.is-webgpu {
+  color: #dffcff;
+  background: linear-gradient(
+    135deg,
+    rgba(16, 48, 66, 0.66) 0%,
+    rgba(10, 14, 26, 0.72) 100%
+  );
+  border: 1px solid rgba(114, 238, 255, 0.44);
+  box-shadow:
+    inset 0 1px 0 rgba(196, 250, 255, 0.26),
+    0 8px 22px rgba(0, 0, 0, 0.44),
+    0 0 18px rgba(90, 230, 255, 0.2);
+}
+
+.gpu-engine-pill.is-webgpu .gpu-engine-dot {
+  background: #6cf4ff;
+  box-shadow: 0 0 10px rgba(108, 244, 255, 0.95);
+  animation: liveDotPulse 2.2s ease-in-out infinite;
+}
+
+.gpu-engine-pill.is-webgpu .gpu-engine-icon {
+  color: #ffe3a3;
+  text-shadow: 0 0 8px rgba(255, 224, 150, 0.7);
+}
+
+.gpu-engine-pill.is-webgpu .gpu-engine-switch-hint {
+  border-left-color: rgba(114, 238, 255, 0.28);
+  color: #a8f4ff;
+}
+
+.gpu-engine-pill.is-webgpu:hover {
+  border-color: rgba(146, 246, 255, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(214, 252, 255, 0.34),
+    0 10px 26px rgba(0, 0, 0, 0.5),
+    0 0 24px rgba(96, 236, 255, 0.32);
+}
+
+/* WebGL2 HDR Fallback Theme: Obsidian + Champagne Gold */
+.gpu-engine-pill.is-webgl2 {
+  color: var(--gold-200);
+  background: linear-gradient(
+    135deg,
+    rgba(24, 20, 16, 0.62) 0%,
+    rgba(8, 10, 18, 0.72) 100%
+  );
+  border: 1px solid rgba(255, 218, 152, 0.3);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 208, 0.18),
+    0 8px 20px rgba(0, 0, 0, 0.42);
+}
+
+.gpu-engine-pill.is-webgl2 .gpu-engine-dot {
+  background: var(--gold-300);
+  box-shadow: 0 0 8px rgba(232, 196, 131, 0.72);
+}
+
+.gpu-engine-pill.is-webgl2 .gpu-engine-icon {
+  color: var(--gold-200);
+}
+
+.gpu-engine-pill.is-webgl2:hover {
+  color: var(--gold-100);
+  border-color: rgba(255, 224, 164, 0.54);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 218, 0.24),
+    0 10px 24px rgba(0, 0, 0, 0.5),
+    0 0 18px rgba(246, 214, 150, 0.2);
+}
+
+.gpu-engine-pill.is-fallback-only .gpu-engine-switch-hint {
+  opacity: 0.36;
+}
+
+/* Li Auto Wing Prominent 1-Click Center Scene CTA */
+.liauto-action-center {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--gold-100);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  background: linear-gradient(
+    135deg,
+    rgba(246, 212, 146, 0.24) 0%,
+    rgba(214, 166, 86, 0.11) 100%
+  );
+  border-color: rgba(255, 218, 152, 0.46);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 245, 220, 0.26),
+    0 8px 22px rgba(0, 0, 0, 0.34);
+}
+
+.liauto-action-center:hover {
+  background: linear-gradient(
+    135deg,
+    rgba(246, 212, 146, 0.34) 0%,
+    rgba(214, 166, 86, 0.18) 100%
+  );
+  border-color: rgba(255, 228, 172, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 228, 0.36),
+    0 10px 26px rgba(246, 206, 130, 0.24);
+}
+
+/* Ultrawide Segmented 2-Way Micro-Switch (Top-Right beside Quick Rail) */
+.ultrawide-mode-bar {
+  position: fixed;
+  top: calc(24px + var(--safe-top));
+  right: calc(78px + var(--safe-right));
+  z-index: 21;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    180deg,
+    rgba(13, 16, 28, 0.72) 0%,
+    rgba(7, 9, 17, 0.62) 100%
+  );
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(255, 218, 152, 0.24);
+  box-shadow:
+    inset 0 1px 0 var(--gold-sheen),
+    0 10px 28px rgba(0, 0, 0, 0.46);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-6px);
+  transition:
+    top 0.65s var(--ease-cinema),
+    opacity 0.42s var(--ease-cinema),
+    transform 0.42s var(--ease-cinema),
+    visibility 0.42s ease,
+    filter 0.45s ease;
+}
+
+@media (min-aspect-ratio: 20 / 9) {
+  .ultrawide-mode-bar {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+}
+
+body.has-ultrawide-viewport .ultrawide-mode-bar,
+body.is-ultrawide .ultrawide-mode-bar,
+body.is-liauto-dual .ultrawide-mode-bar {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+body.cinema-mode .ultrawide-mode-bar {
+  top: calc(clamp(44px, 8.6vh, 96px) + var(--safe-top));
+}
+
+@media (min-aspect-ratio: 20 / 9) {
+  body.cinema-mode .ultrawide-mode-bar {
+    opacity: 0.45;
+  }
+
+  body.cinema-mode .ultrawide-mode-bar:hover,
+  body.cinema-mode .ultrawide-mode-bar:focus-within {
+    opacity: 1;
+  }
+}
+
+body.cinema-mode.has-ultrawide-viewport .ultrawide-mode-bar,
+body.cinema-mode.is-ultrawide .ultrawide-mode-bar,
+body.cinema-mode.is-liauto-dual .ultrawide-mode-bar {
+  opacity: 0.45;
+}
+
+body.cinema-mode.has-ultrawide-viewport .ultrawide-mode-bar:hover,
+body.cinema-mode.has-ultrawide-viewport .ultrawide-mode-bar:focus-within,
+body.cinema-mode.is-ultrawide .ultrawide-mode-bar:hover,
+body.cinema-mode.is-ultrawide .ultrawide-mode-bar:focus-within,
+body.cinema-mode.is-liauto-dual .ultrawide-mode-bar:hover,
+body.cinema-mode.is-liauto-dual .ultrawide-mode-bar:focus-within {
+  opacity: 1;
+}
+
+body.cinema-mode .liauto-restore-pill {
+  top: calc(clamp(44px, 8.6vh, 96px) + 48px + var(--safe-top));
+}
+
+.uw-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  color: rgba(242, 232, 216, 0.72);
+  border: 1px solid transparent;
+  white-space: nowrap;
+  transition:
+    background 0.24s ease,
+    border-color 0.24s ease,
+    color 0.24s ease,
+    box-shadow 0.24s ease,
+    transform 0.22s var(--ease-spring);
+}
+
+.uw-mode-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--gold-200);
+  opacity: 0.8;
+  transition: opacity 0.22s ease, transform 0.24s var(--ease-spring);
+}
+
+.uw-mode-btn:hover {
+  color: var(--gold-100);
+  background: rgba(255, 232, 186, 0.09);
+}
+
+.uw-mode-btn:hover svg {
+  opacity: 1;
+}
+
+.uw-mode-btn:active {
+  transform: scale(0.96);
+}
+
+.uw-mode-btn.active {
+  color: var(--gold-100);
+  background: linear-gradient(
+    135deg,
+    rgba(246, 212, 146, 0.24) 0%,
+    rgba(214, 166, 86, 0.12) 100%
+  );
+  border-color: rgba(255, 218, 152, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 222, 0.28),
+    0 0 16px rgba(246, 214, 150, 0.22);
+}
+
+.uw-mode-btn.active svg {
+  opacity: 1;
+  color: var(--gold-100);
+}
+
+/* Centered Ultrawide Mode (21:9 / 32:9 Dead-Center Luxury Composition) */
+body.is-ultrawide:not(.is-liauto-dual) .cinema-dock {
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 48px);
+  padding: 9px 18px;
+  gap: 10px;
+}
+
+body.is-ultrawide:not(.is-liauto-dual) .status-toast {
+  left: 50%;
+  max-width: min(560px, 60vw);
+}
+
+body.is-ultrawide:not(.is-liauto-dual) .micro-hint {
+  left: 50%;
+  max-width: min(920px, 76vw);
+}
+
+@media (min-aspect-ratio: 21 / 9) {
+  .ultrawide-mode-bar {
+    top: calc(20px + var(--safe-top));
+    right: calc(82px + var(--safe-right));
+  }
+
+  .liauto-restore-pill {
+    top: calc(68px + var(--safe-top));
+    right: calc(82px + var(--safe-right));
+  }
+}
+
+@media (max-width: 680px) {
+  .gpu-engine-pill {
+    margin-top: 7px;
+    height: 22px;
+    padding: 0 8px 0 7px;
+    font-size: 8.5px;
+    letter-spacing: 0.12em;
+  }
+
+  .ultrawide-mode-bar {
+    top: calc(16px + var(--safe-top));
+    right: calc(62px + var(--safe-right));
+    padding: 2px;
+  }
+
+  .uw-mode-btn {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 10.5px;
+  }
+
+  .uw-mode-btn svg {
     display: none;
   }
 }
