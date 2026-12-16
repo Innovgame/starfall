@@ -1,9 +1,9 @@
-# Celestial Noel · 星穹电影级粒子圣诞树
+# Starfall · 星落剧场
 
-> Cinema-grade interactive 3D Galaxy Christmas Tree built with **Three.js WebGPU (TSL)** primary engine and automatic graceful fallback to a **20-shader Custom WebGL2 HDR** pipeline, featuring anamorphic flares, volumetric aurora, ballistic & photo-morphing fireworks, procedural Web Audio orchestra, ultrawide/Li Auto cockpit modes, and MediaPipe hand gestures.
+> Cinema-grade interactive 3D Festive VFX Suite (Galaxy Christmas Tree · New Year Fireworks · Bokeh Snowfall · Volumetric Aurora) built with **Three.js WebGPU (TSL)** primary engine and automatic graceful fallback to a **20-shader Custom WebGL2 HDR** pipeline, featuring anamorphic flares, procedural Web Audio orchestra, ultrawide/Li Auto dual-screen cockpit modes, and MediaPipe hand gestures.
 
-- **Live Demo (GitHub Pages)**: [https://innovgame.github.io/celestial-christmas-tree/](https://innovgame.github.io/celestial-christmas-tree/)
-- **Inspiration**: Inspired by the open-source concept [zwxll/galaxy-christmas-tree](https://github.com/zwxll/galaxy-christmas-tree), completely re-architected with TypeScript and elevated to a movie-grade HDR cinematography pipeline.
+- **Live Demo (GitHub Pages)**: [https://innovgame.github.io/starfall/](https://innovgame.github.io/starfall/)
+- **Inspiration**: First scene (*Celestial Noel*) inspired by [zwxll/galaxy-christmas-tree](https://github.com/zwxll/galaxy-christmas-tree), completely re-architected in TypeScript with WebGPU/TSL + WebGL2 HDR cinematography, built to grow into a multi-scene festive 3D VFX theater (Christmas Tree, New Year Fireworks, Winter Snowfall & more).
 
 ---
 
