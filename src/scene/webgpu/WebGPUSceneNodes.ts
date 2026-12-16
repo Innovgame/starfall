@@ -528,6 +528,12 @@ export class WebGPUSceneNodes {
     // until the reveal passes the controller's .25 unfocus threshold.
     const morph = this.gallery.getFocusedPhoto() ? Math.max(.25, u.morph.value) : u.morph.value;
     this.gallery.update({ ...frame, morph });
+    // Sort each medallion as a unit so distant rims never cross the focused photo.
+    if (morph > .24) {
+      for (const card of this.gallery.group.children) {
+        card.renderOrder = 1000 / (1 + card.position.distanceToSquared(camera.position));
+      }
+    }
     this.sparks.update(dt, frame.time);
     const fx = this.fireworks.update(frame);
     u.flash.value = Math.max(u.flash.value, fx.flashIntensity);
