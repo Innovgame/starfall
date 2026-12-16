@@ -39,7 +39,7 @@ function sprites(name: string, count: number, position: Expr, size: Expr, color:
   material.positionNode = position;
   material.scaleNode = size;
   material.colorNode = varying(color).mul(shape);
-  const sprite = Object.assign(new THREE.Sprite(material), { count });
+  const sprite = Object.assign(new THREE.Sprite(material), { count, material });
   sprite.geometry = sprite.geometry.clone();
   sprite.name = name;
   sprite.frustumCulled = false;
@@ -59,7 +59,10 @@ function starlight(diamond: Expr = float(0), blur: Expr = float(0)) {
 
 function controls(colors: ThemeColorSet) {
   return {
-    transition: uniform(0),
+    transition: uniform(0), surge: uniform(0),
+    uMetFlashPos: Array.from({ length: 4 }, () => uniform(new THREE.Vector3())),
+    uMetFlashColor: Array.from({ length: 4 }, () => uniform(new THREE.Color(0))),
+    wishes: Array.from({ length: 6 }, () => uniform(new THREE.Vector4(0, 0, 0, -100))),
     uNyFlashPos: Array.from({ length: 4 }, () => uniform(new THREE.Vector3())),
     uNyFlashColor: Array.from({ length: 4 }, () => uniform(new THREE.Color(0))),
     time: uniform(0), intro: uniform(0), morph: uniform(0), shock: uniform(0), flash: uniform(0),
@@ -715,6 +718,404 @@ function harborGala(group: THREE.Group, u: Controls, preset: QualityPreset, soun
   };
 }
 
+// The lake and the dome sample the same directional sky, including its dark dust lane.
+function milkyWay(dir: Expr, u: Controls) {
+  const x = dir.x.div(u.wideSpan.mul(.37).add(.63));
+  const latitude = dir.y.add(x.mul(x).mul(.59)).sub(.218).add(x.mul(.045));
+  const clouds = mx_fractal_noise_float(dir.mul(11).add(u.time.mul(.002)), 5, 2.13, .54);
+  const dust = mx_fractal_noise_float(dir.mul(47), 3, 2.2, .55);
+  const offset = latitude.add(clouds.mul(.068));
+  const band = gaussian(offset.mul(12)).mul(clamp(clouds.add(.55)).mul(1.6).add(.15));
+  const lane = gaussian(offset.add(dust.mul(.023)).mul(53)).mul(.77).oneMinus();
+  const core = gaussian(x.add(.21).mul(4.8)).mul(gaussian(latitude.mul(9)));
+  const haze = gaussian(dir.y.mul(6));
+  const nebula = mix(vec3(.085, .13, .39), vec3(.37, .13, .32), pulse(x.mul(8).add(clouds.mul(3))));
+  return vec3(.002, .005, .023).add(vec3(.047, .059, .133).mul(haze))
+    .add(nebula.mul(gaussian(latitude.mul(6))).mul(.23))
+    .add(nebula.add(vec3(.71, .46, .23).mul(core)).mul(band).mul(lane).mul(dust.mul(.55).add(.67)));
+}
+
+function nightSky(group: THREE.Group, preset: QualityPreset, u: Controls, winter: boolean) {
+  const dome = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });
+  const dir = positionWorld.sub(cameraPosition).normalize();
+  dome.colorNode = winter ? mix(vec3(.038, .11, .17), vec3(.002, .006, .036), smoothstep(-.12, .35, dir.y)) : milkyWay(dir, u);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(174, 48, 24), dome);
+  sky.renderOrder = -100;
+  group.add(sky);
+  const count = preset.starfieldCount * (winter ? 1 : 3), s = seeds(count);
+  const azimuth = s.x.sub(.5).mul(2.95);
+  const dx = sin(azimuth), dz = cos(azimuth).negate();
+  const arc = float(.218).sub(pow(abs(dx).div(u.wideSpan.mul(.37).add(.63)), 2).mul(.59));
+  const y = winter ? s.y.sub(.14) : mix(s.y.sub(.14), arc.add(s.y.sub(.5).mul(.18)), smoothstep(.67, .68, s.z));
+  const pos = cameraPosition.add(vec3(dx, y, dz).normalize().mul(115));
+  const bright = pow(s.w, 12);
+  const twinkle = pulse(u.shimmer.mul(s.z.add(.35)).add(s.x.mul(800))).mul(.68).add(.32);
+  const kelvin = mix(vec3(.38, .62, 1), vec3(1, .64, .35), fract(s.z.mul(37)));
+  const size = bright.mul(.64).add(.21).max(u.worldPerPixel.mul(230));
+  group.add(sprites('Stellar nursery • color temperature', count, pos, size,
+    kelvin.mul(twinkle).mul(bright.mul(3).add(.52)).mul(winter ? .56 : 1), starlight(varying(bright))));
+}
+
+function ridgeHeight(x: Expr) {
+  const folded = abs(sin(x.mul(.19).add(sin(x.mul(.47)).mul(.38))));
+  const crags = abs(sin(x.mul(1.16))).mul(.69).add(sin(x.mul(3.1)).mul(.27)).add(sin(x.mul(8)).mul(.14));
+  return folded.mul(4.2).add(crags).add(1.4).mul(smoothstep(0, 23, abs(x)).mul(.63).add(.46));
+}
+
+function saltLake(group: THREE.Group, u: Controls) {
+  const rock = new THREE.MeshBasicNodeMaterial();
+  const x = positionLocal.x.mul(u.wideSpan.max(1));
+  rock.positionNode = vec3(x, uv().y.mul(ridgeHeight(x)).add(WATER_Y - .02), -46);
+  const scree = mx_fractal_noise_float(positionWorld.mul(vec3(1.4, .48, 1)), 3);
+  const frost = smoothstep(.81, 1.12, uv().y.add(scree.mul(.34)));
+  rock.colorNode = vec3(.006, .009, .027).add(vec3(.055, .067, .119).mul(frost))
+    .add(vec3(.033, .038, .067).mul(gaussian(uv().y.mul(4))));
+  const ridge = new THREE.Mesh(new THREE.PlaneGeometry(124, 1, 1024, 1), rock);
+  ridge.frustumCulled = false;
+  group.add(ridge);
+
+  const water = new THREE.MeshBasicNodeMaterial();
+  const p = positionWorld.xz, t = u.time;
+  const chop = mx_fractal_noise_float(vec3(p.x.mul(.74), p.y.mul(3.9), t.mul(.38)), 3);
+  const waves = chop.add(sin(p.y.mul(13).add(p.x).sub(t)).mul(.16));
+  const eye = cameraPosition.y.sub(WATER_Y);
+  const depth = cameraPosition.z.sub(p.y).max(.1);
+  const ray = vec3(p.x.sub(cameraPosition.x).div(depth).add(waves.mul(.014)), eye.div(depth).add(chop.mul(.028)), -1);
+  // Virtual image of each source in its vertical plane, perturbed by the normal of the water.
+  const imageAt = (z: Expr) => ray.xy.mul(cameraPosition.z.sub(z)).add(vec2(cameraPosition.x, eye.negate()));
+  const shore = imageAt(float(-46));
+  const mountains = smoothstep(-.15, .18, shore.y.sub(ridgeHeight(shore.x)));
+  const flicker = clamp(waves.add(.49));
+  let light: Expr = mix(vec3(.009, .014, .036), milkyWay(ray.normalize(), u).mul(.66), mountains)
+    .add(vec3(.025, .033, .061).mul(flicker));
+  u.uMetFlashPos.forEach((pos, i) => {
+    const d = imageAt(pos.z).sub(vec2(pos.x, pos.y.sub(WATER_Y)));
+    const glint = gaussian(d.x.mul(.85)).mul(gaussian(d.y.mul(.17))).mul(flicker);
+    light = light.add(u.uMetFlashColor[i].mul(glint));
+  });
+  for (const lamp of u.wishes) {
+    const d = imageAt(lamp.z).sub(vec2(lamp.x, lamp.y.sub(WATER_Y)));
+    const streak = gaussian(d.x.mul(2.1)).mul(gaussian(d.y.mul(.57))).mul(flicker.mul(1.65).add(.2));
+    const age = t.sub(lamp.w).max(0);
+    const ring = length(p.sub(lamp.xz)).sub(age.mul(1.65));
+    const wave = gaussian(ring.mul(12)).add(gaussian(ring.add(.42).mul(17)).mul(.46)).mul(exp(age.mul(-1.06)));
+    light = light.add(gold.mul(streak.add(wave)).mul(smoothstep(10, 14, age).oneMinus()));
+  }
+  water.colorNode = light;
+  const lake = new THREE.Mesh(new THREE.PlaneGeometry(310, 92), water);
+  lake.rotation.x = -Math.PI / 2;
+  lake.position.y = WATER_Y;
+  group.add(lake);
+}
+
+function meteorShower(group: THREE.Group, preset: QualityPreset, u: Controls, sound: SoundEngineAPI) {
+  nightSky(group, preset, u, false);
+  saltLake(group, u);
+  const t = u.time;
+  const q = uv().sub(.5).mul(2), r2 = dot(q, q);
+  const paper = max(abs(q.x).mul(5.2).sub(q.y.mul(.42)), abs(q.y).mul(3.7));
+  const flame = gaussian(q.x.mul(11)).mul(gaussian(q.y.add(.13).mul(9)));
+  const shade = vec3(1, .26, .027).mul(exp(r2.mul(-6)).mul(.52).add(smoothstep(.88, 1.04, paper).oneMinus().mul(2.4)))
+    .add(vec3(1, .69, .2).mul(flame.mul(6)));
+  for (const lamp of u.wishes) {
+    const age = t.sub(lamp.w);
+    const life = smoothstep(0, .39, age).mul(smoothstep(10, 14, age).oneMinus());
+    const lantern = sprites('Golden wish • rice paper', 1, lamp.xyz, life.mul(2.1), vec3(pulse(age.mul(8)).mul(.16).add(.91)), shade);
+    lantern.material.rotationNode = sin(age.mul(1.6)).mul(.12);
+    group.add(lantern);
+  }
+
+  // One oriented quad for each plasma wake. The tail catches up after the head burns out.
+  const capacity = 80, start = stream(capacity), end = stream(capacity);
+  const a = start.node, b = end.node;
+  const age = t.sub(a.w), flight = abs(b.w).max(.01);
+  const big = smoothstep(1.1, 1.3, flight), wish = smoothstep(-.5, -.1, b.w).oneMinus();
+  const head = mix(a.xyz, b.xyz, clamp(age.div(flight)));
+  const tail = mix(a.xyz, b.xyz, clamp(age.sub(flight.mul(.78)).div(flight)));
+  const line = modelViewMatrix.mul(vec4(head.sub(tail), 0)).xy;
+  const fade = smoothstep(0, .11, age).mul(smoothstep(flight, flight.mul(1.78), age).oneMinus());
+  const width = big.mul(1.13).add(wish.mul(.33)).add(.45).mul(fade);
+  const extent = length(line).add(width.mul(3.2));
+  const along = uv().x.sub(.5).mul(varying(extent)).add(varying(length(line)).mul(.5));
+  const s = clamp(along.div(varying(length(line)).max(.001)));
+  const cross = abs(q.y).mul(3.2).div(s.mul(.54).add(.46));
+  const localX = along.sub(varying(length(line))).div(varying(width).max(.001).mul(1.6));
+  const headUV = vec2(localX, q.y);
+  const core = exp(dot(headUV, headUV).mul(-12)).mul(9).add(gaussian(localX.mul(47)).mul(gaussian(q.y.mul(2))));
+  const fire = smoothstep(.91, 1.03, age.div(flight)).oneMinus();
+  const plasma = mix(vec3(1, .37, .09), mix(vec3(.48, .17, 1), vec3(.06, 1, .77), s), smoothstep(.1, .45, s));
+  const hue = mix(plasma, gold, varying(wish));
+  const strand = hue.mul(gaussian(cross.mul(2.55)).mul(.75))
+    .add(mix(hue, vec3(.72, .92, 1), s).mul(gaussian(cross.mul(9)).mul(4))).mul(s.mul(s));
+  const glow = mix(vec3(.43, .85, 1), gold, varying(wish)).mul(core.mul(varying(fire)));
+  const trail = sprites('Perseids • ion trails', capacity, head.add(tail).mul(.5), vec2(extent, width.mul(3.2)),
+    vec3(fade.mul(big.mul(1.5).add(1))), strand.mul(smoothstep(-.04, .02, localX).oneMinus()).add(glow));
+  trail.material.rotationNode = atan(line.y, line.x.add(.00001));
+  // r174 frees node attributes with their geometry. Keep the heads and wakes
+  // on one quad so rebuilding quality can never free the same buffer twice.
+  group.add(trail);
+
+  const impact = uniform(new THREE.Vector4(0, 0, 0, -100));
+  const seed = seeds(1000), elapsed = clamp(t.sub(impact.w), 0, 4);
+  const flightTime = elapsed.div(elapsed.mul(.79).add(1));
+  const debris = polar(seed.x.mul(tau), seed.y.mul(13), seed.z.sub(.52).mul(16));
+  const burst = impact.xyz.add(debris.mul(flightTime)).sub(vec3(0, elapsed.mul(elapsed), 0));
+  const burn = smoothstep(0, .055, elapsed).mul(smoothstep(.16, seed.w.mul(2.4).add(.5), elapsed).oneMinus());
+  group.add(sprites('Bolide • fragmentation', 1000, burst, burn.mul(.46),
+    mix(gold, vec3(.57, .91, 1), seed.w).mul(burn.mul(5)), starlight()));
+
+  const target = new THREE.Vector3();
+  let cursor = 0, lampCursor = 0, next = 0, waveUntil = 0, pending = false;
+  function shoot(x: number, y: number, z: number, ox: number, oy: number, duration: number, at: number) {
+    start.buffer.setXYZW(cursor, ox, oy, z, at);
+    end.buffer.setXYZW(cursor, x, y, z, duration);
+    start.buffer.needsUpdate = end.buffer.needsUpdate = true;
+    cursor = (cursor + 1) % capacity;
+  }
+  function perseid(at: number) {
+    const x = (Math.random() - .5) * 64 * u.wideSpan.value, y = Math.random() * 10 + 1;
+    const k = Math.random() * .48 + .14;
+    shoot(x, y, -24 - Math.random() * 13, x * k - 3 * (1 - k), 19 - (19 - y) * k, .52 + Math.random() * .48, at);
+  }
+  function bolide(delay: number) {
+    const at = t.value + delay, x = 8 * u.wideSpan.value;
+    shoot(x, 4, -17, -28 * u.wideSpan.value, 14, 1.52, at);
+    impact.value.set(x, 4, -17, at + 1.52);
+    pending = true;
+    waveUntil = at + 3.6;
+    next = t.value;
+  }
+  function stop() {
+    pending = false;
+    impact.value.w = -100;
+    waveUntil = 0;
+    end.buffer.array.fill(0);
+    end.buffer.needsUpdate = true;
+    for (const light of u.uMetFlashColor) light.value.setScalar(0);
+  }
+  return {
+    stop,
+    opening() {
+      stop();
+      for (let i = 0; i < 9; i++) perseid(t.value - Math.random() * .81);
+      bolide(.67);
+    },
+    action() { bolide(0); sound.playFireworkLaunch(); },
+    tap(p: THREE.Vector3) {
+      const lamp = u.wishes[lampCursor++ % u.wishes.length];
+      lamp.value.set(p.x, WATER_Y + .15, Math.min(p.z, 0), t.value);
+      shoot(p.x, Math.max(.6, p.y), p.z, p.x + (p.x < 0 ? 10 : -10), Math.max(6, p.y + 5), -.98, t.value);
+    },
+    update(dt: number, level: number) {
+      const now = t.value;
+      if (now >= next) {
+        perseid(now);
+        next = now + (.62 + Math.random() * .76) * (now < waveUntil ? .068 : [.67, .19, .059][level]);
+      }
+      for (const lamp of u.wishes) lamp.value.y = WATER_Y + .16 + Math.min(14, now - lamp.value.w) * .99;
+      for (const light of u.uMetFlashColor) light.value.multiplyScalar(Math.exp(-dt * 3));
+      // Reserve the first reflection for the bolide, then follow the most recent heads.
+      const pendingAge = now - impact.value.w;
+      if (pending && pendingAge >= -1.52) {
+        const k = Math.min(1, 1 + pendingAge / 1.52);
+        u.uMetFlashPos[0].value.set(THREE.MathUtils.lerp(-28 * u.wideSpan.value, impact.value.x, k), 14 - 10 * k, -17);
+        u.uMetFlashColor[0].value.setRGB(.65, 1.25, 2.1);
+        if (pendingAge >= 0) {
+          pending = false;
+          u.flash.value = u.shock.value = u.transition.value = 1;
+          u.uMetFlashColor[0].value.setRGB(5, 3, 1.6);
+          sound.playFireworkBurst(1);
+        }
+      }
+      for (let i = 1; i < u.uMetFlashPos.length; i++) {
+        const j = (cursor + capacity - i) % capacity;
+        const duration = end.buffer.getW(j), age = now - start.buffer.getW(j);
+        if (!duration || age < 0 || age > Math.abs(duration)) continue;
+        u.uMetFlashPos[i].value.fromBufferAttribute(start.buffer, j).lerp(
+          target.fromBufferAttribute(end.buffer, j), age / Math.abs(duration));
+        u.uMetFlashColor[i].value.setHex(duration < 0 ? 0xffba44 : 0x79dfff).multiplyScalar(.64);
+      }
+    },
+  };
+}
+
+// Layered light sheets: integrate several warped strips at increasing depths.
+function aurora(group: THREE.Group, u: Controls) {
+  const material = new THREE.MeshBasicNodeMaterial({ ...additive, side: THREE.BackSide });
+  const dir = positionWorld.sub(cameraPosition).normalize();
+  const az = atan(dir.x, dir.z.negate()), t = u.time.mul(.21);
+  let sum: Expr = vec3(0);
+  for (let i = 0; i < 5; i++) {
+    const a = az.add(i * .71).add(dir.y.mul(.19));
+    const fold = a.mul(7).add(sin(a.mul(4).add(t)).mul(1.8)).add(t.mul(.6));
+    const waviness = sin(fold).mul(.062).add(sin(a.mul(17).sub(t)).mul(.022));
+    const h = dir.y.sub(.011 + i * .031).sub(waviness);
+    const rays = a.mul(227).add(sin(fold).mul(28)).add(t.mul(6));
+    const striae = pulse(rays).mul(pulse(rays.mul(.41))).mul(.46).add(.54);
+    const veil = smoothstep(-.012, .032, h).mul(exp(h.max(0).mul(-10)))
+      .mul(pulse(fold.mul(.63)).mul(.91).add(.09)).mul(striae);
+    const lower = mix(vec3(.015, 1, .46), vec3(.031, .75, 1), smoothstep(.015, .13, h));
+    const spectrum = mix(lower, vec3(.86, .09, 1), smoothstep(.09, .24, h));
+    sum = sum.add(spectrum.mul(veil).mul(.45 - .047 * i));
+  }
+  material.colorNode = sum.mul(u.surge.mul(2.45).add(.81)).mul(smoothstep(-.08, .14, u.intro));
+  const sheet = new THREE.Mesh(new THREE.SphereGeometry(124, 48, 24), material);
+  sheet.renderOrder = -40;
+  group.add(sheet);
+}
+
+// Sample the same layered height field for the drifts and the foot of each tree.
+function snowHeight(x: number, z: number) {
+  let y = 0;
+  for (let i = 0, f = .26, amp = .34; i < 5; i++, f *= 2.07, amp *= .49) {
+    y += Math.sin(x * f + Math.sin(z * f)) * Math.cos(z * f * .84 + i) * amp;
+  }
+  return -5.28 + y * THREE.MathUtils.smoothstep(Math.hypot(x, z + 4.5), 2, 7);
+}
+
+function snowfield(group: THREE.Group, u: Controls) {
+  const terrain = new THREE.PlaneGeometry(154, 75, 320, 192);
+  terrain.rotateX(-Math.PI / 2).translate(0, 0, -11);
+  const v = terrain.getAttribute('position');
+  for (let i = 0; i < v.count; i++) v.setY(i, snowHeight(v.getX(i), v.getZ(i)));
+  terrain.computeVertexNormals();
+  const snow = new THREE.MeshBasicNodeMaterial();
+  const p = positionWorld.xz;
+  const pool = gaussian(length(p.add(vec2(0, 1.8)).mul(vec2(.27, .21))));
+  const crystal = fract(sin(dot(p.mul(48).floor(), vec2(37.2, 91.7))).mul(17283.7));
+  const sparkle = smoothstep(.973, 1, crystal).mul(pow(pulse(positionViewDirection.x.mul(83)
+    .add(positionViewDirection.y.mul(63)).add(crystal.mul(891))), 28));
+  const moon = clamp(dot(normalView, vec3(-.49, .67, .55))).pow(3);
+  snow.colorNode = vec3(.05, .093, .185).add(vec3(.16, .32, .42).mul(moon))
+    .add(vec3(.42, 1, .89).mul(u.surge.mul(.052))).add(vec3(1, .34, .068).mul(pool.mul(.86)))
+    .add(vec3(.67, .89, 1).mul(sparkle.mul(3.2)));
+  group.add(new THREE.Mesh(terrain, snow));
+  const pine = new THREE.MeshBasicNodeMaterial();
+  const distance = smoothstep(8, 46, positionWorld.z.negate());
+  const cap = smoothstep(.11, .21, uv().y.add(sin(positionWorld.x.mul(6)).mul(.065)));
+  const needles = mix(vec3(.003, .019, .032), vec3(.083, .172, .252), cap);
+  pine.colorNode = mix(needles.mul(normalView.y.mul(.64).add(.62)), vec3(.035, .078, .13), distance.mul(.86));
+  const trees = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 9), pine, 420 * 5);
+  const dummy = new THREE.Object3D();
+  const random = (n: number) => (Math.sin(n * 172.18) * 2921.33 % 1 + 1) % 1;
+  for (let i = 0; i < 420; i++) {
+    const near = i < 68;
+    const x = (i % 2 ? -1 : 1) * (near ? 6.4 + random(i) * 25 : random(i) * 74);
+    const z = near ? 5 - random(i + 422) * 17 : -13 - random(i + 422) * 29;
+    const h = (near ? 3.9 : 2) + random(i + 887) * 5.2;
+    const base = snowHeight(x, z);
+    for (let j = 0; j < 5; j++) {
+      const r = h * (.235 - j * .035);
+      dummy.position.set(x, base + h * (.19 + j * .146), z);
+      dummy.scale.set(r, h * .433, r);
+      dummy.rotation.y = i + j * .45;
+      dummy.updateMatrix();
+      trees.setMatrixAt(i * 5 + j, dummy.matrix);
+    }
+  }
+  group.add(trees);
+}
+
+function cabin(group: THREE.Group, u: Controls) {
+  const lodge = new THREE.Group();
+  lodge.position.set(0, -5, -4.5);
+  lodge.rotation.y = -.18;
+  group.add(lodge);
+  const wood = new THREE.MeshBasicNodeMaterial({ color: 0x482729 });
+  const roof = new THREE.MeshBasicNodeMaterial({ color: 0xa3c7dd });
+  const glass = new THREE.MeshBasicNodeMaterial();
+  glass.colorNode = mix(vec3(2.4, .95, .21), vec3(.73, .154, .025), uv().y)
+    .mul(pulse(positionWorld.x.mul(7)).mul(.22).add(.78));
+  function beam(m: THREE.MeshBasicNodeMaterial, x: number, y: number, z: number, w: number, h: number, depth: number, angle = 0) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, depth), m);
+    mesh.position.set(x, y, z);
+    mesh.rotation.z = angle;
+    lodge.add(mesh);
+  }
+  const gable = new THREE.Shape();
+  gable.moveTo(-3, 0); gable.lineTo(3, 0); gable.lineTo(0, 5.4); gable.closePath();
+  const panes = new THREE.Mesh(new THREE.ShapeGeometry(gable), glass);
+  panes.position.z = 2.2;
+  panes.geometry.getAttribute('uv').array.forEach((n, i, a) => { a[i] = n / 5.4; });
+  lodge.add(panes);
+  beam(wood, 0, -.18, 0, 6.7, .48, 5.8);
+  for (const side of [-1, 1]) {
+    const angle = side * Math.atan(3 / 5.4);
+    beam(wood, side * 1.5, 2.7, 0, .31, 6.75, 5.15, angle);
+    beam(roof, side * 1.71, 2.82, 0, .22, 6.85, 5.19, angle);
+    beam(wood, side * 2.68, .62, 2.68, .11, 1.24, .11);
+    beam(glass, side * 2.68, 1.33, 2.68, .22, .33, .22);
+    lodge.add(sprites('Porch lantern', 1, vec3(side * 2.68, 1.33, 2.81), float(2.36),
+      gold.mul(pulse(u.time.mul(3)).mul(.12).add(.7)), starlight()));
+  }
+  for (let i = -3; i <= 3; i++) {
+    const h = 5.4 - 1.35 * Math.abs(i);
+    beam(wood, i * .75, h / 2, 2.24, .087, h, .1);
+  }
+  for (const y of [1.1, 2.24, 3.53]) beam(wood, 0, y, 2.27, 6 - y / .9, .105, .1);
+  beam(wood, 1.37, 4.14, -.8, .5, 3.1, .57);
+  beam(roof, 1.37, 5.7, -.8, .62, .13, .67);
+  const seed = seeds(78), age = fract(seed.x.add(u.time.mul(seed.w.mul(.12).add(.24))));
+  const pos = vec3(age.mul(1.6).add(sin(age.mul(9).add(seed.y.mul(4))).mul(age)).add(1.37),
+    age.mul(4).add(5.74), seed.z.sub(1.3));
+  lodge.add(sprites('Chimney cinders', 78, pos, age.oneMinus().mul(.126), gold.mul(age.oneMinus().mul(3)), starlight()));
+}
+
+function sanctuary(group: THREE.Group, preset: QualityPreset, u: Controls, sound: SoundEngineAPI) {
+  nightSky(group, preset, u, true);
+  aurora(group, u);
+  snowfield(group, u);
+  cabin(group, u);
+  const count = preset.snowParticles, seed = seeds(count);
+  const weather = uniform(0), clock = uniform(0), wind = uniform(0);
+  const vortex = uniform(new THREE.Vector4(0, 0, 0, -100));
+  const phase = clock.mul(seed.w.add(.65)).add(seed.z.mul(97));
+  const width = u.wideSpan.max(1).mul(42);
+  const x = fract(seed.x.add(wind.mul(seed.w.add(.63)).div(width))).sub(.5).mul(width);
+  const y = fract(seed.y.sub(clock.mul(seed.w.mul(.046).add(.034)))).mul(23).sub(6);
+  const z = seed.z.mul(47).sub(21);
+  const flake = vec3(x.add(sin(phase).mul(.67)), y.add(sin(phase.mul(2)).mul(.19)), z.add(cos(phase).mul(.33)));
+  const age = clamp(u.time.sub(vortex.w), 0, 4);
+  const lift = smoothstep(0, .38, age).mul(smoothstep(.5, 3.2, age).oneMinus());
+  const delta = flake.sub(vortex.xyz);
+  const local = gaussian(length(delta).mul(.17)).mul(lift);
+  const pos = turn(delta, local.mul(age).mul(4)).add(vortex.xyz).add(vec3(0, local.mul(4), 0));
+  const depth = modelViewMatrix.mul(vec4(pos, 1)).z.negate();
+  const bokeh = smoothstep(2, 10, depth).oneMinus();
+  const active = smoothstep(-.05, .04, weather.mul(.38).add(.28).sub(fract(seed.w.mul(31))));
+  const gain = active.mul(smoothstep(.85, 3, depth)).mul(smoothstep(-5.4, -4, y))
+    .mul(pulse(phase.mul(2)).mul(.65).add(.43)).add(local.mul(1.4));
+  const size = seed.w.mul(.097).add(.062).mul(bokeh.mul(2.5).add(1)).min(depth.max(.1).mul(.069));
+  group.add(sprites('Figure-eight flurries', count, pos, vec2(size, size.mul(weather.mul(.35).add(1))),
+    vec3(.69, .87, 1).mul(gain), starlight(float(.24), varying(bokeh))));
+  const ember = seeds(720), power = uniform(1);
+  const radius = age.mul(ember.y.mul(1.6).add(.5)).add(.15).mul(power);
+  const angle = ember.x.mul(tau).add(age.mul(ember.w.mul(3).add(2)));
+  const spiral = polar(angle, radius, age.mul(ember.z.mul(3).add(.6)).mul(power).sub(.35));
+  const spark = mix(vec3(.63, .91, 1), gold, clamp(ember.y.add(power).sub(1)));
+  group.add(sprites('Whirlwind • gilded snow', 720, vortex.xyz.add(spiral), lift.mul(ember.w.mul(.22).add(.04)),
+    spark.mul(lift.mul(2.5)).mul(pulse(angle.mul(3)).add(.12)), starlight(float(.7))));
+  let pulseAt = -100;
+  return {
+    opening() { pulseAt = u.time.value + 1.6; vortex.value.w = -100; },
+    stop() { pulseAt = vortex.value.w = -100; u.surge.value = 0; },
+    action() {
+      pulseAt = u.time.value + .86;
+      vortex.value.set(0, -4.8, 1, u.time.value);
+      power.value = 2.1;
+      sound.playIntroSwell();
+    },
+    tap(p: THREE.Vector3) { vortex.value.set(p.x, p.y, p.z + 1, u.time.value); power.value = 1; },
+    update(dt: number, level: number) {
+      weather.value = THREE.MathUtils.damp(weather.value, level, 2.6, dt);
+      clock.value += dt * (1 + weather.value * .68);
+      wind.value += dt * (.18 + weather.value ** 3 * .94);
+      const seconds = u.time.value - pulseAt;
+      u.surge.value = Math.exp(-((seconds / (seconds < 0 ? .63 : 2.25)) ** 2));
+    },
+  };
+}
+
 // Keep the original gallery's Canvas2D art, texture ownership, focus flight and
 // picking meshes. The controllers continue to write into their uniform records.
 function adaptMeshes(group: THREE.Object3D, u: Controls) {
@@ -838,6 +1239,11 @@ export class WebGPUSceneNodes {
   private readonly post: ReturnType<typeof optics>;
   private readonly christmasGroup = new THREE.Group();
   private readonly newYearGroup = new THREE.Group();
+  private readonly meteorGroup = new THREE.Group();
+  private readonly snowGroup = new THREE.Group();
+  private readonly festiveSky = new THREE.Group();
+  meteor!: ReturnType<typeof meteorShower>;
+  snow!: ReturnType<typeof sanctuary>;
   private readonly stars = new THREE.Group();
   gala!: ReturnType<typeof harborGala>;
   private readonly batches = new THREE.Group();
@@ -856,11 +1262,13 @@ export class WebGPUSceneNodes {
     this.fireworks = new FireworksShow(preset, sound, callbacks.onFireworksStateChange);
     adaptMeshes(this.sparks.group, this.u);
     this.newYearGroup.visible = false;
-    this.scene.add(this.christmasGroup, this.newYearGroup, this.stars);
+    this.snowGroup.visible = this.meteorGroup.visible = false;
+    this.scene.add(this.christmasGroup, this.newYearGroup, this.festiveSky, this.snowGroup, this.meteorGroup);
+    this.festiveSky.add(this.stars);
     this.christmasGroup.add(this.batches, this.gallery.group, this.rings);
     // The spark controller retains references to the rings and owns their disposal.
     for (const obj of [...this.sparks.group.children]) if (obj instanceof THREE.Mesh) this.rings.add(obj);
-    sky(this.scene, this.u);
+    sky(this.festiveSky, this.u);
     this.updateStar = bethlehem(this.christmasGroup, this.u);
     this.post = optics(renderer, this.scene, camera, this.u);
     this.build(preset);
@@ -873,6 +1281,8 @@ export class WebGPUSceneNodes {
     ornaments(this.batches, preset, this.u);
     frozenLake(this.batches, preset, this.u);
     atmosphere(this.batches, this.stars, preset, this.u);
+    this.meteor = meteorShower(this.meteorGroup, preset, this.u, this.sound);
+    this.snow = sanctuary(this.snowGroup, preset, this.u, this.sound);
     this.gala = harborGala(this.newYearGroup, this.u, preset, this.sound, this.callbacks.onFireworksStateChange);
     if (this.newYearGroup.visible) this.gala.opening();
     for (const source of [this.sparks.group, this.fireworks.group]) {
@@ -887,12 +1297,19 @@ export class WebGPUSceneNodes {
 
   setScene(scene: SceneId) {
     this.newYearGroup.visible = scene === 'newyear';
-    this.christmasGroup.visible = !this.newYearGroup.visible;
+    this.christmasGroup.visible = scene === 'christmas';
+    this.festiveSky.visible = this.newYearGroup.visible || this.christmasGroup.visible;
+    this.meteorGroup.visible = scene === 'meteor';
+    this.snowGroup.visible = scene === 'snow';
+    if (this.meteorGroup.visible) this.meteor.opening();
+    if (this.snowGroup.visible) this.snow.opening();
     if (this.newYearGroup.visible) this.gala.opening();
   }
 
   rebuild(preset: QualityPreset) {
     this.gala.stopShow();
+    release(this.meteorGroup);
+    release(this.snowGroup);
     release(this.newYearGroup);
     release(this.stars);
     release(this.batches);
@@ -907,7 +1324,9 @@ export class WebGPUSceneNodes {
     adaptMeshes(this.gallery.group, this.u);
   }
 
-  update(dt: number) {
+  update(dt: number, level = 0) {
+    if (this.meteorGroup.visible) return this.meteor.update(dt, level);
+    if (this.snowGroup.visible) return this.snow.update(dt, level);
     if (this.newYearGroup.visible) {
       this.gala.update(dt);
       return;

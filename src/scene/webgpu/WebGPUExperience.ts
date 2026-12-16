@@ -11,6 +11,14 @@ const { clamp, damp, lerp } = THREE.MathUtils;
 const INTRO_SECONDS = 6.6;
 const HOME = new THREE.Spherical(20.8, 1.46, .25);
 const HARBOR = new THREE.Spherical(22.8, 1.46, 0);
+const framing = {
+  newyear: HARBOR, christmas: HOME,
+  meteor: new THREE.Spherical(22, 1.56, 0), snow: new THREE.Spherical(18, 1.5, .08),
+};
+const atmosphereLabels = {
+  meteor: ['静谧流星雨', '英仙座大爆发', '史诗流星暴雨'],
+  snow: ['静谧微雪', '浪漫纷雪', '极夜暴风雪'],
+};
 const layouts: DisplayLayoutMode[] = ['auto', 'ultrawide', 'liauto-dual', 'standard'];
 
 export class WebGPUExperience implements ExperienceAPI {
@@ -36,6 +44,8 @@ export class WebGPUExperience implements ExperienceAPI {
   private theme: ThemeId;
   private quality: QualityLevel;
   private scene: SceneId;
+  private levels = { meteor: 0, snow: 0 };
+  private showUntil = 0;
   private mode: SceneMode = 'tree';
   private layout: DisplayLayoutMode = 'auto';
   private effective: EffectiveDisplayLayout = 'standard';
@@ -50,8 +60,8 @@ export class WebGPUExperience implements ExperienceAPI {
   constructor(private readonly canvas: HTMLCanvasElement, private readonly sound: SoundEngineAPI, options: {
     initialScene?: SceneId; initialTheme?: ThemeId; initialQuality?: QualityLevel; adapterLabel?: string; callbacks?: ExperienceCallbacks;
   } = {}) {
-    this.scene = options.initialScene === 'christmas' ? 'christmas' : 'newyear';
-    if (this.scene === 'newyear') this.target.copy(HARBOR);
+    this.scene = options.initialScene ?? 'newyear';
+    this.target.copy(framing[this.scene]);
     this.callbacks = options.callbacks ?? {};
     this.adapter = options.adapterLabel || 'WebGPU · WGSL';
     this.theme = options.initialTheme ?? 'rose-gold';
@@ -137,7 +147,8 @@ export class WebGPUExperience implements ExperienceAPI {
     this.animateCamera(dt);
     if (this.hovering && !this.pointers.size && this.intersect(this.hover)) u.pointer.value.copy(this.hit);
     else u.pointer.value.set(1000, 1000, 1000);
-    this.nodes.update(dt);
+    if (this.showUntil && u.time.value >= this.showUntil) this.finishShow();
+    this.nodes.update(dt, this.scene === 'snow' || this.scene === 'meteor' ? this.levels[this.scene] : 0);
   }
 
   private animateCamera(dt: number) {
@@ -155,6 +166,17 @@ export class WebGPUExperience implements ExperienceAPI {
       }
       target.theta = clamp(target.theta, -.48, .48);
       target.phi = clamp(target.phi, 1.15, 1.64);
+    } else if (this.scene === 'snow' || this.scene === 'meteor') {
+      const winter = this.scene === 'snow';
+      const home = framing[this.scene];
+      height = winter ? -.62 - .88 * (1 - this.nodes.u.intro.value) : .72;
+      if (free && (this.rotate || this.cinema)) {
+        target.theta = damp(target.theta, home.theta + (this.cinema ? .13 : .053) * Math.sin(t * .16), 1.45, dt);
+        if (this.cinema) target.radius = damp(target.radius, home.radius + 1.5 * Math.sin(t * .21), 1.2, dt);
+      }
+      target.theta = clamp(target.theta, -.27, .27);
+      target.phi = clamp(target.phi, 1.36, 1.64);
+      target.radius = clamp(target.radius, winter ? 13 : 18, winter ? 24 : 31);
     } else if (free && !show && this.introElapsed < INTRO_SECONDS) {
       const crane = 1 - (1 - this.introElapsed / INTRO_SECONDS) ** 3;
       target.set(lerp(14.5, HOME.radius, crane), lerp(1.74, HOME.phi, crane), HOME.theta - 1.35 * (1 - crane));
@@ -185,6 +207,7 @@ export class WebGPUExperience implements ExperienceAPI {
   }
 
   private span() {
+    if (this.scene === 'snow' || this.scene === 'meteor') return clamp(innerWidth / Math.max(innerHeight, 1) / 1.63, .46, 2.65);
     if (this.effective === 'liauto-dual') return 1.68;
     if (this.effective === 'ultrawide') return 1.42;
     return this.scene === 'newyear' ? clamp(innerWidth / Math.max(1, innerHeight) / 1.48, .52, 1) : 1;
@@ -197,7 +220,7 @@ export class WebGPUExperience implements ExperienceAPI {
     document.body.dataset.layout = this.effective;
     document.body.classList.toggle('is-ultrawide', this.effective !== 'standard');
     document.body.classList.toggle('is-liauto-dual', this.effective === 'liauto-dual');
-    if (!this.lastFrame && this.scene === 'newyear') this.nodes.u.wideSpan.value = this.span();
+    if (!this.lastFrame && this.scene !== 'christmas') this.nodes.u.wideSpan.value = this.span();
     this.camera.fov = this.effective === 'standard' ? 45 : 41.5;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, QUALITY_PRESETS[this.quality].maxDpr));
     this.renderer.setSize(w, h, false);
@@ -266,10 +289,10 @@ export class WebGPUExperience implements ExperienceAPI {
   }
 
   setScene(scene: SceneId): void {
-    if (scene === this.scene || (scene !== 'newyear' && scene !== 'christmas')) return;
+    if (scene === this.scene) return;
     if (!this.nodes) {
       this.scene = scene;
-      this.target.copy(scene === 'newyear' ? HARBOR : HOME);
+      this.target.copy(framing[scene]);
       return;
     }
     this.stopFireworksShow();
@@ -277,6 +300,11 @@ export class WebGPUExperience implements ExperienceAPI {
     this.setMode('tree');
     this.scene = scene;
     this.resetCamera();
+    // Avoid crossing the back of a panoramic set when leaving an orbiting tree.
+    if (scene !== 'christmas') {
+      this.orbit.theta = clamp(this.orbit.theta, -.24, .24);
+      this.orbit.phi = clamp(this.orbit.phi, 1.35, 1.63);
+    }
     const u = this.nodes.u;
     if (scene === 'christmas' && this.introElapsed < INTRO_SECONDS) {
       this.introElapsed = INTRO_SECONDS;
@@ -300,13 +328,14 @@ export class WebGPUExperience implements ExperienceAPI {
   getTheme() { return this.theme; }
   setQuality(level: QualityLevel) {
     if (level === this.quality) return;
+    this.finishShow();
     this.quality = level;
     this.nodes.rebuild(QUALITY_PRESETS[level]);
     this.resize();
   }
   getQuality() { return this.quality; }
   setMode(mode: SceneMode) {
-    if (this.scene === 'newyear' || this.mode === mode) return;
+    if (this.scene !== 'christmas' || this.mode === mode) return;
     this.mode = mode;
     const u = this.nodes.u;
     u.shock.value = Math.max(u.shock.value, .85);
@@ -323,6 +352,10 @@ export class WebGPUExperience implements ExperienceAPI {
       const label = this.nodes.gala.nextFormation();
       this.callbacks.onStatus?.('无人机灯光秀 · ' + label);
       this.sound.playModeTransition(true);
+    } else if (this.scene === 'meteor' || this.scene === 'snow') {
+      const level = this.levels[this.scene] = (this.levels[this.scene] + 1) % 3;
+      this.callbacks.onStatus?.(atmosphereLabels[this.scene][level]);
+      this.sound.playModeTransition(level > 0);
     } else this.setMode(this.mode === 'tree' ? 'nebula' : 'tree');
     return this.mode;
   }
@@ -346,6 +379,10 @@ export class WebGPUExperience implements ExperienceAPI {
     if (this.scene === 'newyear') {
       this.resetCamera();
       this.nodes.gala.opening();
+    } else if (this.scene === 'meteor' || this.scene === 'snow') {
+      this.finishShow();
+      this.resetCamera();
+      this.nodes[this.scene].opening();
     }
     this.setMode('tree');
     this.nodes.gallery.unfocus();
@@ -355,7 +392,7 @@ export class WebGPUExperience implements ExperienceAPI {
   }
   resetCamera() {
     this.nodes.gallery.unfocus();
-    const home = this.scene === 'newyear' ? HARBOR : HOME;
+    const home = framing[this.scene];
     this.target.copy(home);
     this.orbit.theta = home.theta + THREE.MathUtils.euclideanModulo(this.orbit.theta - home.theta + Math.PI, Math.PI * 2) - Math.PI;
   }
@@ -365,17 +402,36 @@ export class WebGPUExperience implements ExperienceAPI {
       this.nodes.gala.startShow(blessing.fireworkText);
       return;
     }
+    if (this.scene === 'meteor' || this.scene === 'snow') {
+      const active = !!this.showUntil;
+      this.showUntil = this.nodes.u.time.value + 5;
+      this.nodes[this.scene].action();
+      if (!active) this.callbacks.onFireworksStateChange?.(true);
+      this.callbacks.onStatus?.(this.scene === 'meteor' ? '史诗火流星爆发' : '极光大爆发');
+      return;
+    }
     this.nodes.gallery.unfocus();
     this.setMode('tree');
     this.target.radius = Math.max(this.target.radius, 23);
     this.target.phi = clamp(this.target.phi, 1.38, 1.56);
     this.nodes.fireworks.startShow(this.nodes.gallery.getPhotos(), blessing, this.colors);
   }
+  private finishShow() {
+    if (!this.showUntil) return;
+    this.showUntil = 0;
+    this.callbacks.onFireworksStateChange?.(false);
+  }
   stopFireworksShow() {
+    if (this.scene === 'meteor' || this.scene === 'snow') {
+      this.nodes[this.scene].stop();
+      this.finishShow();
+      return;
+    }
     if (this.scene === 'newyear') this.nodes.gala.stopShow();
     else this.nodes.fireworks.stopShow();
   }
   isFireworksActive() {
+    if (this.scene === 'meteor' || this.scene === 'snow') return !!this.showUntil;
     return this.scene === 'newyear' ? this.nodes.gala.isActive() : this.nodes.fireworks.isActive();
   }
   setPhotos(photos: PhotoItem[]) {
@@ -383,7 +439,7 @@ export class WebGPUExperience implements ExperienceAPI {
     this.callbacks.onPhotoCountChange?.(photos.length);
   }
   focusNearestPhoto() {
-    if (this.scene === 'newyear') return false;
+    if (this.scene !== 'christmas') return false;
     this.setMode('nebula');
     return this.nodes.gallery.focusNearestToCamera(this.camera);
   }
@@ -397,6 +453,11 @@ export class WebGPUExperience implements ExperienceAPI {
     if (!this.intersect(new THREE.Vector2(x, y))) return;
     if (this.scene === 'newyear') {
       this.nodes.gala.launch(this.hit.x, Math.max(-3, this.hit.y), this.hit.z);
+      return;
+    }
+    if (this.scene === 'meteor' || this.scene === 'snow') {
+      this.nodes[this.scene].tap(this.hit);
+      this.sound.playSparkChime(this.scene === 'snow' ? .16 : (y + 1) * .5);
       return;
     }
     this.nodes.sparks.triggerAt(this.hit, this.colors);
@@ -423,6 +484,7 @@ export class WebGPUExperience implements ExperienceAPI {
     cancelAnimationFrame(this.frame);
     this.events.abort();
     this.pointers.clear();
+    this.finishShow();
     this.nodes?.dispose();
     if (this.renderer.hasInitialized()) this.renderer.dispose();
   }

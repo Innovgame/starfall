@@ -9,17 +9,25 @@
 
 ## Visual Showcase · 电影级视觉实拍
 
-| 新年盛典烟花 · Grand New Year Gala (WebGPU 默认首屏) | 粉金星河圣诞树 · Celestial Noel |
+| 新年盛典烟花 · Grand New Year Gala (默认首屏) | 璀璨流星雨 · Perseid Meteor Shower |
 | :---: | :---: |
-| <img src="./docs/images/preview-newyear-gala.jpg" alt="Grand New Year Fireworks Harbor Gala" width="440" /> | <img src="./docs/images/preview-rosegold-tree.jpg" alt="Rose Gold Nebula Christmas Tree" width="440" /> |
+| <img src="./docs/images/preview-newyear-gala.jpg" alt="Grand New Year Fireworks Harbor Gala" width="440" /> | <img src="./docs/images/preview-meteor-shower.jpg" alt="Perseid Meteor Shower & Sky Mirror Salt Lake" width="440" /> |
 
-| 32:9 带鱼屏全景居中新年烟花 · Ultrawide New Year Panorama |
+| 冬夜雪境 · Winter Snow Sanctuary | 粉金星河圣诞树 · Celestial Noel |
+| :---: | :---: |
+| <img src="./docs/images/preview-winter-snow.jpg" alt="Winter Snow Sanctuary & Aurora Cabin" width="440" /> | <img src="./docs/images/preview-rosegold-tree.jpg" alt="Rose Gold Nebula Christmas Tree" width="440" /> |
+
+| 32:9 带鱼屏全景居中 · 英仙座银河拱桥与火流星 |
+| :---: |
+| <img src="./docs/images/preview-meteor-32x9.jpg" alt="32:9 Ultrawide Centered Meteor Shower" width="880" /> |
+
+| 32:9 带鱼屏全景居中 · 新年海湾烟花大秀 |
 | :---: |
 | <img src="./docs/images/preview-newyear-32x9.jpg" alt="32:9 Ultrawide Centered New Year Fireworks" width="880" /> |
 
-| 理想汽车 32:9 双联屏新年盛典 · Li Auto Dual-Screen Mode |
+| 理想汽车 32:9 双联屏 · 冬夜雪境与四剧目副驾面板 |
 | :---: |
-| <img src="./docs/images/preview-newyear-liauto.jpg" alt="Li Auto 32:9 Dual-Screen New Year Gala" width="880" /> |
+| <img src="./docs/images/preview-snow-liauto.jpg" alt="Li Auto 32:9 Dual-Screen Winter Snow Sanctuary" width="880" /> |
 
 | 星云散开与流金 3D 照片画廊 · Nebula Gallery | 2.39:1 变形宽银幕电影模式 · Anamorphic Cinema Mode |
 | :---: | :---: |

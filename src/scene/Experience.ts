@@ -24,7 +24,9 @@ import { FireworksShow } from './FireworksShow';
 import { PhotoGallery } from './PhotoGallery';
 import { CinematicPostProcessing } from './PostProcessing';
 import { RibbonAndOrnaments } from './RibbonAndOrnaments';
+import { MeteorShowerStage } from './scenes/MeteorShowerStage';
 import { NewYearFireworksStage } from './scenes/NewYearFireworksStage';
+import { WinterSnowStage } from './scenes/WinterSnowStage';
 import { SparkBurst } from './SparkBurst';
 import { TreeParticles } from './TreeParticles';
 
@@ -60,6 +62,8 @@ export class Experience implements ExperienceAPI {
   private readonly fireworks: FireworksShow;
   private readonly sparkBurst: SparkBurst;
   private readonly newYearStage: NewYearFireworksStage;
+  private readonly meteorStage: MeteorShowerStage;
+  private readonly snowStage: WinterSnowStage;
 
   // Theme, scene & quality state
   private activeScene: SceneId = 'newyear';
@@ -141,8 +145,14 @@ export class Experience implements ExperienceAPI {
     this.canvas = canvas;
     this.sound = sound;
     this.callbacks = options.callbacks ?? {};
-    this.activeScene = options.initialScene === 'christmas' ? 'christmas' : 'newyear';
-    this.themeId = options.initialTheme ?? (this.activeScene === 'newyear' ? 'solar-crimson' : 'rose-gold');
+    this.activeScene = options.initialScene ?? 'newyear';
+    const defaultThemeByScene: Record<SceneId, ThemeId> = {
+      newyear: 'solar-crimson',
+      christmas: 'rose-gold',
+      snow: 'arctic-aurora',
+      meteor: 'obsidian-violet',
+    };
+    this.themeId = options.initialTheme ?? defaultThemeByScene[this.activeScene];
     this.quality = options.initialQuality ?? this.detectDefaultQuality();
 
     const initialPalette = THEME_MAP[this.themeId];
@@ -203,6 +213,8 @@ export class Experience implements ExperienceAPI {
     });
     this.sparkBurst = new SparkBurst();
     this.newYearStage = new NewYearFireworksStage(preset, this.currentColors, this.sound);
+    this.meteorStage = new MeteorShowerStage(preset, this.currentColors, this.sound);
+    this.snowStage = new WinterSnowStage(preset, this.currentColors, this.sound);
 
     this.christmasGroup.add(
       this.environment.group,
@@ -215,18 +227,22 @@ export class Experience implements ExperienceAPI {
 
     this.christmasGroup.visible = this.activeScene === 'christmas';
     this.newYearStage.group.visible = this.activeScene === 'newyear';
+    this.meteorStage.group.visible = this.activeScene === 'meteor';
+    this.snowStage.group.visible = this.activeScene === 'snow';
 
-    if (this.activeScene === 'newyear') {
-      this.targetAzimuth = 0;
-      this.targetPolar = 1.46;
-      this.targetRadius = 22.8;
-      this.targetLook.set(0, 1.45, 0);
+    if (this.activeScene !== 'christmas') {
+      this.applySceneCameraPreset(this.activeScene);
       this.introElapsed = INTRO_DURATION;
       this.introProgress = 1;
       this.introCompletedNotified = true;
     }
 
-    this.scene.add(this.christmasGroup, this.newYearStage.group);
+    this.scene.add(
+      this.christmasGroup,
+      this.newYearStage.group,
+      this.meteorStage.group,
+      this.snowStage.group
+    );
 
     this.updateDisplayLayout(true);
     this.updateCameraTransform(0, 1);
@@ -365,8 +381,8 @@ export class Experience implements ExperienceAPI {
   }
 
   private handleCanvasTap(ndcX: number, ndcY: number): void {
-    // In New Year Fireworks mode, clicking anywhere in the sky launches a directional shell!
-    if (this.activeScene === 'newyear') {
+    // Non-Christmas scenes handle interactive sky/terrain taps directly
+    if (this.activeScene !== 'christmas') {
       this.scatterSparkAtNdc(ndcX, ndcY);
       return;
     }
@@ -464,7 +480,7 @@ export class Experience implements ExperienceAPI {
     // 4.5 Smooth panoramic & Li Auto dual-screen frustum offset interpolation
     const targetOffset =
       this.effectiveLayout === 'liauto-dual' &&
-      (this.activeScene === 'newyear' || this.mode === 'tree')
+      (this.activeScene !== 'christmas' || this.mode === 'tree')
         ? 0.215
         : 0;
     const targetWideSpan =
@@ -501,8 +517,14 @@ export class Experience implements ExperienceAPI {
     // 8. Update active 3D scene layers
     let starVis = 0;
 
-    if (this.activeScene === 'newyear') {
-      const nyResult = this.newYearStage.update({
+    if (this.activeScene === 'newyear' || this.activeScene === 'meteor' || this.activeScene === 'snow') {
+      const stage =
+        this.activeScene === 'newyear'
+          ? this.newYearStage
+          : this.activeScene === 'meteor'
+            ? this.meteorStage
+            : this.snowStage;
+      const stageResult = stage.update({
         time: this.elapsedTime,
         dt,
         colors: this.currentColors,
@@ -510,13 +532,13 @@ export class Experience implements ExperienceAPI {
         wideSpan: this.wideSpanValue,
         camera: this.camera,
       });
-      if (nyResult.flashIntensity > 0) {
-        this.flashIntensity = Math.min(1, Math.max(this.flashIntensity, nyResult.flashIntensity));
+      if (stageResult.flashIntensity > 0) {
+        this.flashIntensity = Math.min(1, Math.max(this.flashIntensity, stageResult.flashIntensity));
       }
-      if (nyResult.shockwaveImpulse > 0) {
-        this.shockwave = Math.min(1, Math.max(this.shockwave, nyResult.shockwaveImpulse));
+      if (stageResult.shockwaveImpulse > 0) {
+        this.shockwave = Math.min(1, Math.max(this.shockwave, stageResult.shockwaveImpulse));
       }
-      this.starProjected.copy(nyResult.focalWorldPos).project(this.camera);
+      this.starProjected.copy(stageResult.focalWorldPos).project(this.camera);
       const inFront = this.starProjected.z > -1 && this.starProjected.z < 1;
       this.starScreenUv.set(
         this.starProjected.x * 0.5 + 0.5,
@@ -617,31 +639,37 @@ export class Experience implements ExperienceAPI {
 
   private updateCameraTransform(dt: number, immediate: number): void {
     const fwActive = this.fireworks.isActive();
-    const isNewYear = this.activeScene === 'newyear';
-    const isIntro = !isNewYear && this.introElapsed < INTRO_DURATION;
+    const isScenicPanorama = this.activeScene !== 'christmas';
+    const isIntro = !isScenicPanorama && this.introElapsed < INTRO_DURATION;
 
-    if (isNewYear) {
+    if (isScenicPanorama) {
+      const baseLookY =
+        this.activeScene === 'newyear' ? 1.45 : this.activeScene === 'meteor' ? 1.7 : 0.45;
+      const baseRadius =
+        this.activeScene === 'newyear' ? 22.8 : this.activeScene === 'meteor' ? 23.4 : 21.2;
+      const basePolar =
+        this.activeScene === 'meteor' ? 1.42 : this.activeScene === 'snow' ? 1.48 : 1.46;
+
       if (this.cinemaMode && !this.drag.active) {
-        const pan = Math.sin(this.elapsedTime * 0.16) * 0.24;
+        const pan = Math.sin(this.elapsedTime * 0.15) * 0.24;
         this.targetAzimuth = THREE.MathUtils.damp(this.targetAzimuth, pan, 1.4, dt);
         this.targetPolar = THREE.MathUtils.damp(
           this.targetPolar,
-          1.44 + 0.06 * Math.cos(this.elapsedTime * 0.14),
+          basePolar + 0.06 * Math.cos(this.elapsedTime * 0.14),
           1.4,
           dt
         );
         this.targetRadius = THREE.MathUtils.damp(
           this.targetRadius,
-          24.8 + 1.4 * Math.sin(this.elapsedTime * 0.12),
+          baseRadius + 1.8 + 1.4 * Math.sin(this.elapsedTime * 0.12),
           1.2,
           dt
         );
       } else if (this.autoRotate && !this.drag.active) {
-        // Gentle panoramic harbor sway so skyline, drones & bay reflections stay heroically framed
-        const sway = Math.sin(this.elapsedTime * 0.12) * 0.16;
+        const sway = Math.sin(this.elapsedTime * 0.11) * (this.activeScene === 'snow' ? 0.22 : 0.16);
         this.targetAzimuth = THREE.MathUtils.damp(this.targetAzimuth, sway, 1.2, dt);
       }
-      this.targetLook.y = THREE.MathUtils.damp(this.targetLook.y, 1.45, 2.2, dt);
+      this.targetLook.y = THREE.MathUtils.damp(this.targetLook.y, baseLookY, 2.2, dt);
     } else if (isIntro && !this.drag.active) {
       // Dramatic 3-act crane sweep during opening sequence
       const t = this.introElapsed / INTRO_DURATION;
@@ -706,33 +734,54 @@ export class Experience implements ExperienceAPI {
     this.camera.lookAt(this.lookTarget);
   }
 
-  // ==================== Public ExperienceAPI ====================
-
-  public setScene(scene: SceneId): void {
-    if (scene !== 'newyear' && scene !== 'christmas') return;
-    if (this.activeScene === scene) return;
-
-    this.activeScene = scene;
-    this.christmasGroup.visible = scene === 'christmas';
-    this.newYearStage.group.visible = scene === 'newyear';
-
-    // Cinematic starlight warp transition impulse
-    this.shockwave = Math.max(this.shockwave, 0.78);
-    this.flashIntensity = Math.max(this.flashIntensity, 0.36);
-
+  private applySceneCameraPreset(scene: SceneId): void {
     if (scene === 'newyear') {
-      this.photoGallery.unfocus();
-      this.fireworks.stopShow();
       this.targetAzimuth = 0;
       this.targetPolar = 1.46;
       this.targetRadius = 22.8;
       this.targetLook.set(0, 1.45, 0);
-      this.newYearStage.replayOpening();
+    } else if (scene === 'meteor') {
+      this.targetAzimuth = 0;
+      this.targetPolar = 1.42;
+      this.targetRadius = 23.4;
+      this.targetLook.set(0, 1.7, 0);
+    } else if (scene === 'snow') {
+      this.targetAzimuth = 0.08;
+      this.targetPolar = 1.48;
+      this.targetRadius = 21.2;
+      this.targetLook.set(0, 0.45, 0);
     } else {
       this.targetAzimuth = DEFAULT_AZIMUTH;
       this.targetPolar = DEFAULT_POLAR;
       this.targetRadius = DEFAULT_RADIUS;
       this.targetLook.set(0, 0.35, 0);
+    }
+  }
+
+  // ==================== Public ExperienceAPI ====================
+
+  public setScene(scene: SceneId): void {
+    if (this.activeScene === scene) return;
+
+    this.activeScene = scene;
+    this.christmasGroup.visible = scene === 'christmas';
+    this.newYearStage.group.visible = scene === 'newyear';
+    this.meteorStage.group.visible = scene === 'meteor';
+    this.snowStage.group.visible = scene === 'snow';
+
+    // Cinematic starlight warp transition impulse
+    this.shockwave = Math.max(this.shockwave, 0.78);
+    this.flashIntensity = Math.max(this.flashIntensity, 0.36);
+
+    if (scene !== 'christmas') {
+      this.photoGallery.unfocus();
+      this.fireworks.stopShow();
+      this.applySceneCameraPreset(scene);
+      if (scene === 'newyear') this.newYearStage.replayOpening();
+      else if (scene === 'meteor') this.meteorStage.replayOpening();
+      else if (scene === 'snow') this.snowStage.replayOpening();
+    } else {
+      this.applySceneCameraPreset('christmas');
       this.introElapsed = INTRO_DURATION;
       this.introProgress = 1;
       this.introCompletedNotified = true;
@@ -786,6 +835,8 @@ export class Experience implements ExperienceAPI {
     this.ribbonAndOrnaments.rebuild(preset);
     this.fireworks.rebuild(preset);
     this.newYearStage.rebuild(preset);
+    this.meteorStage.rebuild(preset);
+    this.snowStage.rebuild(preset);
   }
 
   public getQuality(): QualityLevel {
@@ -815,6 +866,18 @@ export class Experience implements ExperienceAPI {
       const formationName = this.newYearStage.cycleDroneFormation();
       this.shockwave = Math.max(this.shockwave, 0.38);
       this.callbacks.onStatus?.(`✦ 无人机星光矩阵已变换：${formationName}`);
+      return this.mode;
+    }
+    if (this.activeScene === 'meteor') {
+      const intensityLabel = this.meteorStage.cycleShowerIntensity();
+      this.shockwave = Math.max(this.shockwave, 0.3);
+      this.callbacks.onStatus?.(`🌠 流星雨强度已切换：${intensityLabel}`);
+      return this.mode;
+    }
+    if (this.activeScene === 'snow') {
+      const weatherLabel = this.snowStage.cycleWeatherMode();
+      this.shockwave = Math.max(this.shockwave, 0.28);
+      this.callbacks.onStatus?.(`❄️ 冬夜风雪已切换：${weatherLabel}`);
       return this.mode;
     }
     const next: SceneMode = this.mode === 'tree' ? 'nebula' : 'tree';
@@ -915,6 +978,18 @@ export class Experience implements ExperienceAPI {
       this.sound.playIntroSwell();
       return;
     }
+    if (this.activeScene === 'meteor') {
+      this.meteorStage.replayOpening();
+      this.shockwave = 0.55;
+      this.sound.playIntroSwell();
+      return;
+    }
+    if (this.activeScene === 'snow') {
+      this.snowStage.replayOpening();
+      this.shockwave = 0.45;
+      this.sound.playIntroSwell();
+      return;
+    }
     this.setMode('tree');
     this.photoGallery.unfocus();
     this.introElapsed = 0;
@@ -927,17 +1002,7 @@ export class Experience implements ExperienceAPI {
 
   public resetCamera(): void {
     this.photoGallery.unfocus();
-    if (this.activeScene === 'newyear') {
-      this.targetAzimuth = 0;
-      this.targetPolar = 1.46;
-      this.targetRadius = 22.8;
-      this.targetLook.set(0, 1.45, 0);
-      return;
-    }
-    this.targetAzimuth = DEFAULT_AZIMUTH;
-    this.targetPolar = DEFAULT_POLAR;
-    this.targetRadius = DEFAULT_RADIUS;
-    this.targetLook.set(0, 0.35, 0);
+    this.applySceneCameraPreset(this.activeScene);
   }
 
   public triggerFireworksShow(blessing: BlessingConfig): void {
@@ -945,6 +1010,17 @@ export class Experience implements ExperienceAPI {
       this.newYearStage.setBlessing(blessing);
       this.newYearStage.triggerGrandSalvo(blessing);
       this.shockwave = Math.max(this.shockwave, 0.55);
+      return;
+    }
+    if (this.activeScene === 'meteor') {
+      this.meteorStage.triggerSuperBolide();
+      this.shockwave = Math.max(this.shockwave, 0.65);
+      this.flashIntensity = Math.max(this.flashIntensity, 0.45);
+      return;
+    }
+    if (this.activeScene === 'snow') {
+      this.snowStage.triggerAuroraSurge();
+      this.shockwave = Math.max(this.shockwave, 0.48);
       return;
     }
     // Gently pull camera back slightly for an IMAX panorama view of the tree & sky fireworks
@@ -1000,6 +1076,19 @@ export class Experience implements ExperienceAPI {
         this.scratchVec3.y = THREE.MathUtils.clamp(this.scratchVec3.y, 0.8, 10.5);
         this.newYearStage.launchShellToward(this.scratchVec3, this.currentColors);
         this.shockwave = Math.max(this.shockwave, 0.25);
+        return;
+      }
+      if (this.activeScene === 'meteor') {
+        this.scratchVec3.y = THREE.MathUtils.clamp(this.scratchVec3.y, -2.5, 11.5);
+        this.meteorStage.summonWishAtWorld(this.scratchVec3, this.currentColors);
+        this.shockwave = Math.max(this.shockwave, 0.26);
+        this.sound.playSparkChime(0.35);
+        return;
+      }
+      if (this.activeScene === 'snow') {
+        this.snowStage.stirWindAtWorld(this.scratchVec3, this.currentColors);
+        this.shockwave = Math.max(this.shockwave, 0.22);
+        this.sound.playSparkChime(-0.15);
         return;
       }
       this.sparkBurst.triggerAt(this.scratchVec3, this.currentColors, 1.0);
@@ -1071,6 +1160,8 @@ export class Experience implements ExperienceAPI {
     this.fireworks.dispose();
     this.sparkBurst.dispose();
     this.newYearStage.dispose();
+    this.meteorStage.dispose();
+    this.snowStage.dispose();
     this.renderer.dispose();
   }
 }

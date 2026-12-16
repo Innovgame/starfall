@@ -29,7 +29,28 @@ const BUILTIN_DEFAULT_FIREWORK_TEXTS = new Set<string>(
 );
 const LIVE_SCENES: SceneId[] = SCENES.filter((scene) => scene.available).map((scene) => scene.id);
 const UPCOMING_SCENE_TOAST =
-  '✨「冬夜雪境 / 璀璨流星雨」正在电影级精修中，即将上线 Starfall 星落剧场';
+  '✨ 该剧目正在电影级精修中，即将上线 Starfall 星落剧场';
+
+const SCENE_MODE_TOOLTIPS: Record<SceneId, string> = {
+  newyear: '切换新年无人机光影阵型 (T / X)',
+  christmas: '圣诞树 ↔ 星云态变形 (T / X)',
+  snow: '切换风雪强度：静谧飘雪 ↔ 极夜暴雪 (T / X)',
+  meteor: '切换流星雨密度：星河微雨 ↔ 英仙座流星暴雨 (T / X)',
+};
+
+const SCENE_FIREWORK_TOOLTIPS: Record<SceneId, string> = {
+  newyear: '触发零点盛典烟花齐射 (G)',
+  christmas: '燃放星穹文字烟花秀 (G)',
+  snow: '触发极夜极光大爆发 (G)',
+  meteor: '召唤史诗级火流星划破长空 (G)',
+};
+
+const SCENE_LIAUTO_ACTIONS: Record<SceneId, { fireworks: string; mode: string }> = {
+  newyear: { fireworks: '✦ 零点烟花齐射', mode: '✧ 切换无人机阵型' },
+  christmas: { fireworks: '✦ 燃放烟花秀', mode: '✧ 切换星云画廊' },
+  snow: { fireworks: '✦ 极光爆发', mode: '✧ 切换风雪强度' },
+  meteor: { fireworks: '✦ 召唤史诗火流星', mode: '✧ 切换流星雨密度' },
+};
 
 export interface ControlsDeps {
   experience: ExperienceAPI;
@@ -116,6 +137,12 @@ export class Controls {
   ) as HTMLButtonElement | null;
   private readonly btnLiautoSceneChristmas = document.getElementById(
     'btn-liauto-scene-christmas'
+  ) as HTMLButtonElement | null;
+  private readonly btnLiautoSceneSnow = document.getElementById(
+    'btn-liauto-scene-snow'
+  ) as HTMLButtonElement | null;
+  private readonly btnLiautoSceneMeteor = document.getElementById(
+    'btn-liauto-scene-meteor'
   ) as HTMLButtonElement | null;
   private readonly liautoTo = document.getElementById('liauto-to');
   private readonly liautoLines = document.getElementById('liauto-lines');
@@ -229,13 +256,18 @@ export class Controls {
       btn.setAttribute('aria-selected', String(isCurrent));
     });
 
-    // 2. Li Auto co-pilot wing quick scene switcher pills
-    const isNewYear = resolvedScene === 'newyear';
-    const isChristmas = resolvedScene === 'christmas';
-    this.btnLiautoSceneNewyear?.classList.toggle('active', isNewYear);
-    this.btnLiautoSceneNewyear?.setAttribute('aria-selected', String(isNewYear));
-    this.btnLiautoSceneChristmas?.classList.toggle('active', isChristmas);
-    this.btnLiautoSceneChristmas?.setAttribute('aria-selected', String(isChristmas));
+    // 2. Li Auto co-pilot wing 4-scene quick switcher pills
+    const liautoSceneButtons: Array<[SceneId, HTMLButtonElement | null]> = [
+      ['newyear', this.btnLiautoSceneNewyear],
+      ['christmas', this.btnLiautoSceneChristmas],
+      ['snow', this.btnLiautoSceneSnow],
+      ['meteor', this.btnLiautoSceneMeteor],
+    ];
+    for (const [id, btn] of liautoSceneButtons) {
+      const isCurrent = resolvedScene === id;
+      btn?.classList.toggle('active', isCurrent);
+      btn?.setAttribute('aria-selected', String(isCurrent));
+    }
 
     // 3. Hero eyebrow, subtitle, and built-in default greeting/firework text
     if (this.heroEyebrowSpan) {
@@ -277,17 +309,16 @@ export class Controls {
       if (fwLabel) {
         fwLabel.textContent = meta.actionButtonLabel;
       }
-      this.btnFireworks.title = isNewYear
-        ? '触发零点盛典烟花齐射 (G)'
-        : '燃放星穹文字烟花秀 (G)';
+      this.btnFireworks.title = SCENE_FIREWORK_TOOLTIPS[resolvedScene];
     }
 
     // 5. Li Auto co-pilot wing dynamic quick action labels
+    const liautoActions = SCENE_LIAUTO_ACTIONS[resolvedScene];
     if (this.btnLiautoFireworks) {
-      this.btnLiautoFireworks.textContent = isNewYear ? '✦ 零点烟花齐射' : '✦ 燃放烟花秀';
+      this.btnLiautoFireworks.textContent = liautoActions.fireworks;
     }
     if (this.btnLiautoNebula) {
-      this.btnLiautoNebula.textContent = isNewYear ? '✧ 切换无人机阵型' : '✧ 切换星云画廊';
+      this.btnLiautoNebula.textContent = liautoActions.mode;
     }
 
     // 6. Keep theme swatches & Li Auto wing metadata synced
@@ -310,10 +341,7 @@ export class Controls {
             ? meta.modeAltLabel
             : meta.modeButtonLabel;
     }
-    this.btnMode.title =
-      this.currentScene === 'newyear'
-        ? '切换新年无人机光影阵型 (T / X)'
-        : '圣诞树 ↔ 星云态变形 (T / X)';
+    this.btnMode.title = SCENE_MODE_TOOLTIPS[this.currentScene];
   }
 
   public syncFireworks(active: boolean): void {
@@ -641,6 +669,12 @@ export class Controls {
       () => this.handleSelectScene('christmas'),
       { signal }
     );
+    this.btnLiautoSceneSnow?.addEventListener('click', () => this.handleSelectScene('snow'), {
+      signal,
+    });
+    this.btnLiautoSceneMeteor?.addEventListener('click', () => this.handleSelectScene('meteor'), {
+      signal,
+    });
     this.btnLiautoCollapse?.addEventListener(
       'click',
       () => {
@@ -949,6 +983,9 @@ export class Controls {
 
     this.deps.blessingFinale.hide();
     this.deps.experience.setScene(sceneId);
+    if (this.deps.experience.getTheme() !== meta.recommendedTheme) {
+      this.deps.experience.setTheme(meta.recommendedTheme);
+    }
     this.deps.sound.playModeTransition(true);
     this.syncScene(sceneId);
     this.showToast(`剧目已切换：${meta.name} · ${meta.englishName}`, 3000);
@@ -962,17 +999,51 @@ export class Controls {
     this.handleSelectScene(LIVE_SCENES[nextIndex]);
   }
 
+  private getModeToastMessage(scene: SceneId, mode: SceneMode): string {
+    const isAlt = mode === 'nebula';
+    switch (scene) {
+      case 'newyear':
+        return isAlt ? '无人机星灯已切换至全景祝愿阵型' : '无人机群已重塑新年盛典主阵型';
+      case 'snow':
+        return isAlt
+          ? '极夜暴雪模式已开启 · 漫天飞雪纷扬'
+          : '冬夜雪境回归静谧飘雪 · 暖光木屋静候';
+      case 'meteor':
+        return isAlt
+          ? '英仙座流星暴雨已降临 · 万千流星划破镜湖'
+          : '天空之镜回归静谧星雨 · 繁星倒映微澜';
+      case 'christmas':
+      default:
+        return isAlt ? '粒子已舒展为漫天星云态' : '万千星尘已聚拢为圣诞树';
+    }
+  }
+
+  private getFireworksToastMessage(scene: SceneId, active: boolean): string {
+    const text = this.blessing.fireworkText;
+    switch (scene) {
+      case 'newyear':
+        return active
+          ? `新年盛典零点烟花齐射开启 · 「${text}」`
+          : '盛典烟花齐射已收束';
+      case 'snow':
+        return active
+          ? `极夜极光大爆发 · 翡翠星幕垂落雪境 · 「${text}」`
+          : '极光光幕已渐归静谧极夜';
+      case 'meteor':
+        return active
+          ? `史诗级火流星划破英仙座夜空 · 许愿「${text}」`
+          : '火流星余晖已散入镜湖星海';
+      case 'christmas':
+      default:
+        return active ? `星穹烟花盛典开启 · 「${text}」` : '烟花秀已收束';
+    }
+  }
+
   private handleToggleMode(): void {
     const nextMode = this.deps.experience.toggleMode();
     this.deps.sound.playModeTransition(nextMode === 'nebula');
     this.syncMode(nextMode);
-    if (this.currentScene === 'newyear') {
-      this.showToast(
-        nextMode === 'nebula' ? '无人机星灯已切换至全景祝愿阵型' : '无人机群已重塑新年盛典主阵型'
-      );
-    } else {
-      this.showToast(nextMode === 'nebula' ? '粒子已舒展为漫天星云态' : '万千星尘已聚拢为圣诞树');
-    }
+    this.showToast(this.getModeToastMessage(this.currentScene, nextMode));
   }
 
   private handleSetMode(mode: SceneMode): void {
@@ -980,29 +1051,19 @@ export class Controls {
     this.deps.experience.setMode(mode);
     this.deps.sound.playModeTransition(mode === 'nebula');
     this.syncMode(mode);
-    if (this.currentScene === 'newyear') {
-      this.showToast(
-        mode === 'nebula' ? '无人机星灯已切换至全景祝愿阵型' : '无人机群已重塑新年盛典主阵型'
-      );
-    } else {
-      this.showToast(mode === 'nebula' ? '粒子已舒展为漫天星云态' : '万千星尘已聚拢为圣诞树');
-    }
+    this.showToast(this.getModeToastMessage(this.currentScene, mode));
   }
 
   private handleToggleFireworks(): void {
     if (this.deps.experience.isFireworksActive()) {
       this.deps.experience.stopFireworksShow();
       this.syncFireworks(false);
-      this.showToast(this.currentScene === 'newyear' ? '盛典烟花齐射已收束' : '烟花秀已收束');
+      this.showToast(this.getFireworksToastMessage(this.currentScene, false));
     } else {
       this.deps.experience.triggerFireworksShow(this.blessing);
       this.deps.sound.playFireworkLaunch();
       this.syncFireworks(true);
-      this.showToast(
-        this.currentScene === 'newyear'
-          ? `新年盛典零点烟花齐射开启 · 「${this.blessing.fireworkText}」`
-          : `星穹烟花盛典开启 · 「${this.blessing.fireworkText}」`
-      );
+      this.showToast(this.getFireworksToastMessage(this.currentScene, true));
     }
   }
 
