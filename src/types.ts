@@ -2,6 +2,8 @@ import * as THREE from 'three';
 
 export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
 
+export type SceneId = 'newyear' | 'christmas' | 'snow' | 'meteor';
+
 export type SceneMode = 'tree' | 'nebula';
 
 export type DisplayLayoutMode = 'auto' | 'standard' | 'ultrawide' | 'liauto-dual';

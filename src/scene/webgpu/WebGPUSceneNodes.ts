@@ -8,7 +8,7 @@ import {
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { anamorphic } from 'three/addons/tsl/display/AnamorphicNode.js';
-import type { QualityPreset, ThemeColorSet, PhotoItem } from '../../types';
+import type { QualityPreset, ThemeColorSet, PhotoItem, SceneId } from '../../types';
 import type { ExperienceCallbacks, SoundEngineAPI } from '../../contracts';
 import { TreeParticles, bough } from '../TreeParticles';
 import { PhotoGallery } from '../PhotoGallery';
@@ -59,6 +59,9 @@ function starlight(diamond: Expr = float(0), blur: Expr = float(0)) {
 
 function controls(colors: ThemeColorSet) {
   return {
+    transition: uniform(0),
+    uNyFlashPos: Array.from({ length: 4 }, () => uniform(new THREE.Vector3())),
+    uNyFlashColor: Array.from({ length: 4 }, () => uniform(new THREE.Color(0))),
     time: uniform(0), intro: uniform(0), morph: uniform(0), shock: uniform(0), flash: uniform(0),
     wideSpan: uniform(1), cinemaBars: uniform(0), shimmer: uniform(0), pointer: uniform(new THREE.Vector3()),
     bass: uniform(0), beat: uniform(0), energy: uniform(0), worldPerPixel: uniform(.001),
@@ -318,14 +321,14 @@ function frozenLake(group: THREE.Object3D, preset: QualityPreset, u: Controls) {
     vec2(wideSpan.mul(8), 1.2), u.galaxyBase.mul(.017).mul(morph.oneMinus()), soft));
 }
 
-function atmosphere(group: THREE.Object3D, preset: QualityPreset, u: Controls) {
+function atmosphere(group: THREE.Object3D, stars: THREE.Group, preset: QualityPreset, u: Controls) {
   const { time, wideSpan, star, accent } = u;
   const seed = seeds(preset.starfieldCount);
   const theta = seed.y.mul(Math.PI);
   const pos = polar(seed.x.mul(tau), sin(theta), cos(theta)).mul(seed.z.mul(42).add(65));
   const twinkle = pulse(seed.y.mul(977).add(time.mul(1.6))).mul(.7).add(.3);
   const glow = mix(vec3(.55, .75, 1), star, seed.z).mul(twinkle).mul(seed.w.mul(1.4).add(.25));
-  group.add(sprites('Deep stars', preset.starfieldCount, pos, seed.w.mul(.38).add(.17), glow, starlight()));
+  stars.add(sprites('Deep stars', preset.starfieldCount, pos, seed.w.mul(.38).add(.17), glow, starlight()));
   const snow = seeds(preset.snowParticles);
   const wind = time.mul(.37).add(snow.w.mul(42));
   const snowY = fract(snow.y.sub(time.mul(snow.z.mul(.039).add(.018)))).mul(28).sub(7);
@@ -347,6 +350,369 @@ function atmosphere(group: THREE.Object3D, preset: QualityPreset, u: Controls) {
   const visible = smoothstep(0, .12, progress).mul(smoothstep(.75, 1, age).oneMinus());
   group.add(sprites('Meteors', 576, path, meteor.y.oneMinus().mul(.32).add(.09),
     star.mul(pow(meteor.y.oneMinus(), 3)).mul(visible).mul(1.4), starlight()));
+}
+
+const WATER_Y = -5.85;
+const gold = vec3(1, .51, .145), blue = vec3(.105, .38, 1);
+
+function skyline(group: THREE.Group, u: Controls) {
+  const blocks: THREE.Matrix4[] = [];
+  const windows: number[] = [];
+  const block = (x: number, y: number, z: number, w: number, h: number, d: number) =>
+    blocks.push(new THREE.Matrix4().makeScale(w, h, d).setPosition(x, y + h / 2, z));
+  for (let left = -54; left < 54;) {
+    const w = 1.1 + Math.random() * 2.1, x = left + w / 2;
+    const h = 1.4 + Math.random() ** 2 * 9 * Math.min(1, .36 + Math.abs(x) / 20);
+    const z = -34 - Math.random() * 1.5;
+    block(x, WATER_Y, z, w, h, 1.5);
+    const warm = Math.random() > .44;
+    for (let row = .4; row < h - .22; row += .31) {
+      const lit = Math.random() * .7;
+      for (let col = .21; col < w - .16; col += .245) {
+        if (Math.random() < lit) windows.push(left + col, WATER_Y + row, z + .77, Number(warm) + Math.random() * .8);
+      }
+    }
+    if (h > 6) {
+      block(x, WATER_Y + h, z, w * .62, .52, 1);
+      block(x, WATER_Y + h, z, .065, 1.44, .065);
+      windows.push(x, WATER_Y + h + 1.44, z, 2);
+    }
+    left += w + Math.random() * .3;
+  }
+  block(0, WATER_Y, -32, 112, .26, .75);
+  const glass = new THREE.MeshBasicNodeMaterial();
+  glass.colorNode = mix(vec3(.006, .012, .035), vec3(.001, .002, .009), uv().y);
+  const city = new THREE.InstancedMesh(new THREE.BoxGeometry(), glass, blocks.length);
+  blocks.forEach((matrix, i) => city.setMatrixAt(i, matrix));
+  const pane = data(new Float32Array(windows), 4);
+  const lights = mix(blue, gold, smoothstep(.8, 1, pane.w)).mul(fract(pane.w).mul(1.6).add(.2));
+  const beacon = seeds(161);
+  const x = data(Float32Array.from({ length: 161 }, (_, i) => (i - 80) * .68), 1);
+  group.add(city, sprites('Glass towers • windows', windows.length / 4, pane.xyz, vec2(.16, .22), lights, float(1)),
+    sprites('Promenade', 161, vec3(x, WATER_Y + .32, -31.58), beacon.x.mul(.54).add(.54),
+      gold.mul(pulse(u.time.add(x)).add(2.6)), starlight(float(1))));
+}
+
+function harborWater(group: THREE.Group, u: Controls) {
+  const water = new THREE.MeshBasicNodeMaterial();
+  const p = positionWorld.xz, t = u.time;
+  const waves = mx_fractal_noise_float(vec3(p.x.mul(.9), p.y.mul(3.5), t.mul(.43)), 4, 2.1, .49);
+  const swell = sin(p.y.mul(8).add(p.x).sub(t.mul(1.4))).mul(.24)
+    .add(sin(p.y.mul(17).sub(p.x.mul(.7)).add(t.mul(2.2))).mul(.16)).add(waves);
+  const glint = pow(clamp(swell.mul(.8).add(.48)), 4);
+  // Project a reflected eye ray onto the vertical plane of each light source.
+  const view = p.sub(cameraPosition.xz).div(cameraPosition.z.sub(p.y).max(.01));
+  const slope = cameraPosition.y.sub(WATER_Y).div(cameraPosition.z.sub(p.y).max(.01));
+  const rayX = view.x.add(swell.mul(.034));
+  const shoreX = rayX.mul(cameraPosition.z.add(32)).add(cameraPosition.x);
+  const shore = exp(p.y.add(32).max(0).mul(-.115));
+  const city = mix(blue, gold, pulse(shoreX.mul(2.6))).mul(shore).mul(glint.mul(1.1).add(.032));
+  const moon = gaussian(rayX.add(.29).mul(10)).mul(glint).mul(vec3(.38, .56, .87));
+  const drones = gaussian(rayX.mul(4.2)).mul(glint).mul(gold).mul(u.energy.mul(.3).add(.35));
+  let reflection: Expr = vec3(.003, .009, .026).add(city).add(moon).add(drones);
+  u.uNyFlashPos.forEach((pos, i) => {
+    const depth = cameraPosition.z.sub(pos.z);
+    const dx = rayX.mul(depth).add(cameraPosition.x).sub(pos.x);
+    const dy = slope.mul(depth).sub(cameraPosition.y.sub(WATER_Y)).sub(pos.y.sub(WATER_Y));
+    const streak = gaussian(dx.mul(.34)).mul(gaussian(dy.mul(.068))).mul(glint.mul(2.6).add(.055));
+    reflection = reflection.add(u.uNyFlashColor[i].mul(streak));
+  });
+  water.colorNode = reflection;
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(140, 78), water);
+  plane.rotation.x = -Math.PI / 2;
+  plane.position.set(0, WATER_Y, 7);
+  group.add(plane);
+}
+
+function stream(count: number) {
+  const buffer = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4);
+  return { buffer, node: instancedBufferAttribute(buffer) };
+}
+
+function smokeClouds(group: THREE.Group, u: Controls) {
+  const count = 180, seed = seeds(count);
+  const { node, buffer } = stream(count);
+  buffer.array.fill(-100);
+  let index = 0;
+  const age = clamp(u.time.sub(node.w), 0, 7);
+  const center = node.xyz.add(vec3(age.mul(.45).add(seed.x.mul(2)), age.mul(.38), seed.y));
+  let tint: Expr = vec3(.013, .015, .025);
+  u.uNyFlashPos.forEach((pos, i) => {
+    const d = center.sub(pos);
+    tint = tint.add(u.uNyFlashColor[i].mul(exp(dot(d, d).mul(-.037))).mul(.105));
+  });
+  const r = length(uv().sub(.5)).mul(2);
+  const billow = mx_fractal_noise_float(vec3(uv().mul(4), varying(seed.z).mul(21).add(u.time.mul(.17))), 3);
+  const soft = smoothstep(.12, 1, r).oneMinus().mul(billow.add(.54).max(0));
+  group.add(sprites('Flash-lit smoke', count, center, age.mul(.65).add(3).mul(smoothstep(5, 7, age).oneMinus()),
+    tint.mul(smoothstep(1, 7, age).oneMinus()), soft));
+  return (x: number, y: number, z: number, birth: number) => {
+    for (let i = 0; i < 9; i++) {
+      buffer.setXYZW(index, x + Math.random() * 5 - 3.5, y + Math.random() * 4 - 2, z + Math.random() * 4 - 2, birth);
+      index = (index + 1) % count;
+    }
+    buffer.needsUpdate = true;
+  };
+}
+
+function droneShow(group: THREE.Group, u: Controls) {
+  const count = 3000, seed = seeds(count);
+  const start = stream(count), end = stream(count), progress = uniform(1);
+  const blend = smoothstep(0, 1, progress);
+  const base = mix(start.node.xyz, end.node.xyz, blend);
+  const phase = seed.x.mul(tau).add(u.time.mul(1.25));
+  const lift = sin(u.time.mul(.8).add(base.x.mul(.29))).mul(.09);
+  const arc = blend.mul(blend.oneMinus()).mul(4);
+  const pos = base.add(vec3(cos(phase), sin(phase), cos(phase.mul(2))).mul(arc.mul(1.55).add(.023)))
+    .add(vec3(0, lift.add(4.4), -4));
+  const glow = mix(vec3(1, .21, .038), vec3(1, .94, .54), clamp(base.y.mul(.19).add(.54)))
+    .mul(pulse(phase).mul(.63).add(1.75).add(u.beat).add(u.energy.mul(.6)));
+  group.add(sprites('Celestial drones', count, pos, float(.182).add(u.bass.mul(.035)), glow, starlight()));
+  const labels = ['2027', '新年快乐', '星穹花灯', 'HAPPY NEW YEAR'];
+  let current = 0;
+  function textSamples(label: string) {
+    const canvas = document.createElement('canvas');
+    const w = canvas.width = 1024, h = canvas.height = 224;
+    const ctx = canvas.getContext('2d')!;
+    ctx.font = '900 178px "Arial Black", "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const scale = Math.min(1, (w - 24) / Math.max(1, ctx.measureText(label).width));
+    ctx.translate(w / 2, h / 2);
+    ctx.scale(scale, scale);
+    ctx.fillText(label, 0, 0);
+    const pixels = ctx.getImageData(0, 0, w, h).data, hits: number[] = [];
+    for (let i = 0; i < w * h; i++) if (pixels[i * 4 + 3] > 100) hits.push(i);
+    if (!hits.length && label !== '2027') return textSamples('2027');
+    const unit = Math.min(13 / Math.max(1, ctx.measureText(label).width * scale), .032);
+    for (let i = 0; i < count; i++) {
+      const k = hits[Math.floor((i + Math.random()) * hits.length / count)] ?? 0;
+      end.buffer.setXYZW(i, (k % w - w / 2) * unit, (h / 2 - Math.floor(k / w)) * unit, Math.random() * .3, 1);
+    }
+  }
+  function lantern() {
+    for (let i = 0; i < count; i++) {
+      const a = (i % 40) * tau / 40, t = Math.floor(i / 40) / 74;
+      const y = t * 6 - 3.5;
+      const r = y < -1.6 ? .18 + .1 * Math.sin(a * 5) : y < -1.3 || y > 2.15 ? 1.2 :
+        Math.sqrt(1 - ((y - .42) / 2.05) ** 2) * (2.38 + .12 * Math.cos(a * 10));
+      end.buffer.setXYZW(i, r * Math.cos(a), y, r * Math.sin(a), 1);
+    }
+  }
+  function select(index: number, reveal = false) {
+    const fraction = THREE.MathUtils.smoothstep(progress.value, 0, 1);
+    const from = start.buffer.array, to = end.buffer.array;
+    for (let i = 0; i < from.length; i++) from[i] += (to[i] - from[i]) * fraction;
+    current = index;
+    if (index === 2) lantern();
+    else textSamples(labels[index]);
+    if (reveal) {
+      for (let i = 0; i < count; i++) start.buffer.setXYZW(i, (Math.random() - .5) * 20, Math.random() * 9 - 6, -Math.random() * 6, 1);
+    }
+    start.buffer.needsUpdate = end.buffer.needsUpdate = true;
+    progress.value = reveal ? .934 : 0;
+    return labels[index];
+  }
+  return {
+    opening: () => select(0, true), next: () => select((current + 1) % 4),
+    blessing(text: string) { labels[1] = text.trim() || '新年快乐'; select(1); },
+    update(dt: number) { progress.value = Math.min(1, progress.value + dt * (progress.value >= .934 ? .13 : .65)); },
+  };
+}
+
+function niagara(group: THREE.Group, count: number, u: Controls) {
+  const seed = seeds(count), strength = uniform(1);
+  const age = fract(seed.y.add(u.time.mul(seed.z.mul(.16).add(.49))));
+  const strand = seed.x.mul(155).floor().div(155).sub(.5);
+  const x = strand.mul(41).mul(u.wideSpan).add(sin(seed.w.mul(tau)).mul(age).mul(.23));
+  const y = age.mul(age).mul(-6.7).add(.92).add(sin(strand.mul(13)).mul(.42));
+  const z = age.mul(2).add(seed.z).sub(18);
+  const sweep = pulse(strand.mul(11).sub(u.time.mul(2))).mul(.68).add(.32);
+  const light = gold.mul(strength).mul(age.oneMinus().sqrt()).mul(sweep).mul(seed.w.mul(3).add(.55));
+  const curtain = sprites('Niagara • golden rain', count, vec3(x, y, z), vec2(.127, age.mul(.48).add(.27)), light, starlight());
+  group.add(curtain);
+  return (dt: number, active: boolean) => {
+    strength.value = THREE.MathUtils.damp(strength.value, active ? 1 : 0, 3, dt);
+    curtain.visible = strength.value > .008;
+  };
+}
+
+const patterns = ['willow', 'brocade', 'mum', 'crossette', 'saturn', 'heart', 'star'] as const;
+type Pattern = typeof patterns[number];
+const palette = [0xffb039, 0xffda7c, 0xff3474, 0x68dfff, 0xad74ff, 0xff4462, 0x56ffe0].map(c => new THREE.Color(c));
+
+function harborGala(group: THREE.Group, u: Controls, preset: QualityPreset, sound: SoundEngineAPI,
+  onState?: ExperienceCallbacks['onFireworksStateChange']) {
+  skyline(group, u);
+  harborWater(group, u);
+  const smoke = smokeClouds(group, u), drones = droneShow(group, u);
+  const count = { low: 16000, medium: 20000, high: 24000, ultra: 28000 }[preset.id];
+  const waterfall = niagara(group, count / 4, u);
+  // Ring buffer: only new launches and bursts require a CPU upload. Each trail
+  // samples the same damped trajectory at staggered times on the GPU.
+  const capacity = count * .75;
+  const origin = stream(capacity), motion = stream(capacity), light = stream(capacity);
+  const elapsed = u.time.sub(origin.node.w);
+  const age = clamp(elapsed, 0, 4);
+  // A negative duration marks a rising shell. Keep its head bright until impact.
+  const life = abs(motion.node.w);
+  const fadeStart = mix(.25, .96, smoothstep(-.01, .01, motion.node.w).oneMinus());
+  const distance = age.div(age.mul(.62).add(1));
+  const pos = origin.node.xyz.add(motion.node.xyz.mul(distance)).sub(vec3(0, age.mul(age).mul(1.08), 0));
+  const fade = smoothstep(-.001, 0, elapsed).mul(smoothstep(life.mul(fadeStart), life.max(.001), age).oneMinus())
+    .mul(smoothstep(.001, .02, life))
+    .mul(smoothstep(WATER_Y, WATER_Y + .4, pos.y));
+  const twinkle = pulse(age.mul(26).add(motion.node.x.mul(7))).mul(.48).add(.62);
+  const radius = max(light.node.w, u.worldPerPixel.mul(95)).mul(fade);
+  group.add(sprites('Harbor • ballistic trails', capacity, pos, radius, light.node.xyz.mul(fade).mul(twinkle), starlight()));
+  let cursor = 0, flash = 0, sequence = 0;
+  function spark(x: number, y: number, z: number, birth: number, vx: number, vy: number, vz: number,
+    duration: number, tint: THREE.Color, power: number, size: number) {
+    origin.buffer.setXYZW(cursor, x, y, z, birth);
+    motion.buffer.setXYZW(cursor, vx, vy, vz, duration);
+    light.buffer.setXYZW(cursor, tint.r * power, tint.g * power, tint.b * power, size);
+    cursor = (cursor + 1) % capacity;
+  }
+  function upload() {
+    origin.buffer.needsUpdate = motion.buffer.needsUpdate = light.buffer.needsUpdate = true;
+  }
+  function burst(x: number, y: number, z: number, kind: Pattern, birth: number) {
+    const color = palette[patterns.indexOf(kind)];
+    const long = kind === 'willow' || kind === 'brocade';
+    const spokes = kind === 'crossette' ? 32 : long ? 115 : 162;
+    const trails = long ? 15 : 7;
+    for (let i = 0; i < spokes; i++) {
+      const a = tau * i / spokes, s = Math.sin(a), c = Math.cos(a);
+      const depth = Math.random() * 2 - 1, r = Math.sqrt(1 - depth * depth);
+      let vx = c * r, vy = s * r, vz = depth;
+      let speed = 5.8 + Math.random() * 1.35;
+      let tint = color;
+      if (kind === 'heart') {
+        vx = s ** 3; vy = (13 * c - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 16;
+        vz *= .075; speed = 5.4;
+      } else if (kind === 'star') {
+        const edge = i * 10 / spokes, k = Math.floor(edge), f = edge - k;
+        const a0 = k * tau / 10, a1 = a0 + tau / 10;
+        const p = (1 - f) * (k % 2 ? .45 : 1), q = f * (k % 2 ? 1 : .45);
+        vx = Math.sin(a0) * p + Math.sin(a1) * q; vy = Math.cos(a0) * p + Math.cos(a1) * q;
+        vz *= .05; speed = 7;
+      } else if (kind === 'saturn') {
+        if (i % 2) { vx = c; vy = .35 * c + .25 * s; vz = .87 * s; tint = palette[1]; }
+        else speed *= .52;
+      } else if (kind === 'willow') { vy = Math.abs(vy) * .8 + .24; speed *= 1.16; }
+      else if (kind === 'brocade' && i % 3 === 0) { speed *= .57; tint = palette[2]; }
+      vx *= speed; vy *= speed; vz *= speed;
+      const duration = kind === 'crossette' ? .62 : (long ? 2.9 : 1.65) + Math.random() * .5;
+      for (let j = 0; j < trails; j++) {
+        const tail = j / trails;
+        spark(x, y, z, birth + tail * (long ? .36 : .17), vx, vy, vz, duration, tint,
+          j ? 2.4 * (1 - tail) : 6.5, j ? .16 : .28);
+      }
+      if (kind === 'crossette') {
+        const d = duration / (1 + .62 * duration);
+        for (let j = 0; j < 4; j++) {
+          const angle = a + j * tau / 4;
+          for (let k = 0; k < 6; k++) spark(x + vx * d, y + vy * d - 1.08 * duration ** 2, z + vz * d,
+            birth + duration + .034 * k, vx * .34 + 2 * Math.cos(angle), vy * .34 + 2 * Math.sin(angle), vz * .34,
+            1.12, tint, 3 - k * .43, .19);
+        }
+      }
+    }
+    smoke(x, y, z, birth);
+    u.uNyFlashPos[flash].value.set(x, y, z);
+    u.uNyFlashColor[flash].value.copy(color).multiplyScalar(1.6);
+    flash = (flash + 1) % 4;
+    u.flash.value = Math.max(u.flash.value, .42);
+    upload();
+  }
+
+  const pending: { x: number; y: number; z: number; kind: Pattern; at: number }[] = [];
+  function launch(x: number, y: number, z: number, kind = patterns[sequence++ % patterns.length], audible = true) {
+    const duration = .84 + Math.random() * .26;
+    const d = duration / (1 + .62 * duration);
+    const ox = x * .74, oz = z - 4;
+    for (let i = 0; i < 45; i++) {
+      const f = i / 45;
+      spark(ox, WATER_Y + .3, oz, u.time.value + f * .24, (x - ox) / d,
+        (y - WATER_Y - .3 + 1.08 * duration ** 2) / d, (z - oz) / d, -duration,
+        palette[1], (1 - f) * 4, .28 - f * .17);
+    }
+    upload();
+    pending.push({ x, y, z, kind, at: u.time.value + duration });
+    if (audible) sound.playFireworkLaunch();
+  }
+  let next = 0, end = 0, curtainUntil = 0, volley = 0;
+  function salvo() {
+    const span = u.wideSpan.value;
+    for (let i = -2; i <= 2; i++) launch(i * 7.5 * span, i ? 5 + Math.random() * 6 : 12, -11 - Math.random() * 5,
+      patterns[(i + 2 + volley) % patterns.length], i === 0);
+    volley++;
+  }
+  function stopShow() {
+    pending.length = 0;
+    curtainUntil = 0;
+    if (end) { end = 0; onState?.(false); }
+  }
+  function opening() {
+    stopShow();
+    motion.buffer.array.fill(0);
+    light.buffer.array.fill(0);
+    drones.opening();
+    const t = u.time.value;
+    const span = u.wideSpan.value;
+    const portrait = THREE.MathUtils.smoothstep(1 - span, 0, .48);
+    const top = THREE.MathUtils.lerp(11.7, 17, portrait);
+    const outer = 19 * span - 2.45 * portrait;
+    burst(-outer, 9.7 + 5 * portrait, -15, 'heart', t - .64);
+    burst(outer, 9.8 + 5.6 * portrait, -15, 'star', t - .58);
+    burst(0, top, -18, 'crossette', t - .81);
+    burst(-12 * span, 5.4 + 3.6 * portrait, -10, 'willow', t - 1.04);
+    burst(12 * span, 6.8 + 3.2 * portrait, -10, 'brocade', t - .85);
+    burst(-5.8 * span, 10.4 + 2 * portrait, -16, 'mum', t - .47);
+    burst(6 * span, 10 + 2 * portrait, -15, 'saturn', t - .54);
+    curtainUntil = t + 5;
+    next = t + .85;
+    salvo();
+  }
+  return {
+    opening, launch, nextFormation: drones.next, stopShow, isActive: () => !!end,
+    startShow(text: string) {
+      drones.blessing(text);
+      const active = !!end;
+      end = u.time.value + 13;
+      curtainUntil = end;
+      next = u.time.value + 1.35;
+      salvo();
+      if (!active) onState?.(true);
+    },
+    update(dt: number) {
+      const t = u.time.value;
+      drones.update(dt);
+      waterfall(dt, t < curtainUntil);
+      for (const color of u.uNyFlashColor) color.value.multiplyScalar(Math.exp(-1.83 * dt));
+      if (end && t >= end) stopShow();
+      if (t >= next) {
+        if (end && end - t > 1.5) {
+          salvo();
+          next = t + (end - t < 5 ? .94 : 1.55);
+        } else if (!end) {
+          const side = sequence % 2 ? -1 : 1;
+          launch(side * (6 + Math.random() * 12) * u.wideSpan.value, 4 + Math.random() * 7, -8 - Math.random() * 10);
+          next = t + .58 + Math.random() * .62;
+          if (sequence % 17 === 0) curtainUntil = t + 4.2;
+        }
+      }
+      let audible = false;
+      for (let i = pending.length - 1; i >= 0; i--) {
+        const shell = pending[i];
+        if (shell.at > t) continue;
+        pending.splice(i, 1);
+        burst(shell.x, shell.y, shell.z, shell.kind, shell.at);
+        audible = true;
+      }
+      if (audible) sound.playFireworkBurst(.86);
+    },
+  };
 }
 
 // Keep the original gallery's Canvas2D art, texture ownership, focus flight and
@@ -452,7 +818,10 @@ function optics(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THRE
   const power = u.flash.mul(.24).add(u.beat.mul(.05)).add(1);
   const hdr = sceneColor.rgb.add(bloomPass.rgb).add(flarePass.rgb.mul(.0018).min(.35));
   const post = new THREE.PostProcessing(renderer);
-  post.outputNode = vec4(hdr.mul(vignette).mul(power).add(grain).max(0).mul(bars), 1);
+  const radius = length(coords.mul(vec2(aspect, 1)));
+  const wave = gaussian(radius.sub(u.transition.oneMinus().mul(.96)).mul(20)).mul(u.transition);
+  const veil = u.star.mul(wave.mul(.26).add(pow(u.transition, 4).mul(.54)));
+  post.outputNode = vec4(hdr.add(veil).mul(vignette).mul(power).add(grain).max(0).mul(bars), 1);
   return {
     render: () => post.render(),
     quality: (preset: QualityPreset) => flarePass.resolution.setScalar(preset.bloomScale),
@@ -467,13 +836,17 @@ export class WebGPUSceneNodes {
   readonly sparks = new SparkBurst();
   readonly u: Controls;
   private readonly post: ReturnType<typeof optics>;
+  private readonly christmasGroup = new THREE.Group();
+  private readonly newYearGroup = new THREE.Group();
+  private readonly stars = new THREE.Group();
+  gala!: ReturnType<typeof harborGala>;
   private readonly batches = new THREE.Group();
   private readonly rings = new THREE.Group();
   private readonly pools: ReturnType<typeof pool>[] = [];
   private readonly updateStar: ReturnType<typeof bethlehem>;
 
   constructor(renderer: THREE.WebGPURenderer, private camera: THREE.PerspectiveCamera,
-    private colors: ThemeColorSet, preset: QualityPreset, sound: SoundEngineAPI, callbacks: ExperienceCallbacks) {
+    private colors: ThemeColorSet, preset: QualityPreset, private sound: SoundEngineAPI, private callbacks: ExperienceCallbacks) {
     this.u = controls(colors);
     this.gallery = new PhotoGallery(photo => {
       callbacks.onFocusedPhotoChange?.(photo);
@@ -482,11 +855,13 @@ export class WebGPUSceneNodes {
     adaptMeshes(this.gallery.group, this.u);
     this.fireworks = new FireworksShow(preset, sound, callbacks.onFireworksStateChange);
     adaptMeshes(this.sparks.group, this.u);
-    this.scene.add(this.batches, this.gallery.group, this.rings);
+    this.newYearGroup.visible = false;
+    this.scene.add(this.christmasGroup, this.newYearGroup, this.stars);
+    this.christmasGroup.add(this.batches, this.gallery.group, this.rings);
     // The spark controller retains references to the rings and owns their disposal.
     for (const obj of [...this.sparks.group.children]) if (obj instanceof THREE.Mesh) this.rings.add(obj);
     sky(this.scene, this.u);
-    this.updateStar = bethlehem(this.scene, this.u);
+    this.updateStar = bethlehem(this.christmasGroup, this.u);
     this.post = optics(renderer, this.scene, camera, this.u);
     this.build(preset);
   }
@@ -497,7 +872,9 @@ export class WebGPUSceneNodes {
     ribbons(this.batches, preset, this.u);
     ornaments(this.batches, preset, this.u);
     frozenLake(this.batches, preset, this.u);
-    atmosphere(this.batches, preset, this.u);
+    atmosphere(this.batches, this.stars, preset, this.u);
+    this.gala = harborGala(this.newYearGroup, this.u, preset, this.sound, this.callbacks.onFireworksStateChange);
+    if (this.newYearGroup.visible) this.gala.opening();
     for (const source of [this.sparks.group, this.fireworks.group]) {
       for (const obj of source.children) {
         if (!(obj instanceof THREE.Points)) continue;
@@ -508,7 +885,16 @@ export class WebGPUSceneNodes {
     }
   }
 
+  setScene(scene: SceneId) {
+    this.newYearGroup.visible = scene === 'newyear';
+    this.christmasGroup.visible = !this.newYearGroup.visible;
+    if (this.newYearGroup.visible) this.gala.opening();
+  }
+
   rebuild(preset: QualityPreset) {
+    this.gala.stopShow();
+    release(this.newYearGroup);
+    release(this.stars);
     release(this.batches);
     this.pools.length = 0;
     this.fireworks.stopShow();
@@ -522,6 +908,10 @@ export class WebGPUSceneNodes {
   }
 
   update(dt: number) {
+    if (this.newYearGroup.visible) {
+      this.gala.update(dt);
+      return;
+    }
     const { camera, colors, u } = this;
     const frame = { dt, time: u.time.value, camera, colors };
     // During a direct tree-to-photo flight the gallery must retain its selection
@@ -545,6 +935,7 @@ export class WebGPUSceneNodes {
   render() { this.post.render(); }
 
   dispose() {
+    this.gala.stopShow();
     this.post.dispose();
     this.gallery.dispose();
     this.fireworks.dispose();

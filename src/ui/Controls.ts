@@ -4,6 +4,7 @@ import {
   saveCustomQrs,
   type CustomQrStore,
 } from '../config/community';
+import { DEFAULT_SCENE_ID, SCENE_MAP, SCENES } from '../config/scenes';
 import { QUALITY_PRESETS, THEME_MAP, THEMES } from '../config/themes';
 import type { ExperienceAPI, SoundEngineAPI } from '../contracts';
 import type { HandController } from '../interaction/HandController';
@@ -16,10 +17,19 @@ import type {
   PhotoItem,
   QualityLevel,
   RendererBackendKind,
+  SceneId,
   SceneMode,
   ThemeId,
 } from '../types';
 import type { BlessingFinale } from './BlessingFinale';
+
+const BUILTIN_DEFAULT_GREETINGS = new Set<string>(SCENES.map((scene) => scene.defaultGreeting));
+const BUILTIN_DEFAULT_FIREWORK_TEXTS = new Set<string>(
+  SCENES.map((scene) => scene.defaultFireworkText)
+);
+const LIVE_SCENES: SceneId[] = SCENES.filter((scene) => scene.available).map((scene) => scene.id);
+const UPCOMING_SCENE_TOAST =
+  '✨「冬夜雪境 / 璀璨流星雨」正在电影级精修中，即将上线 Starfall 星落剧场';
 
 export interface ControlsDeps {
   experience: ExperienceAPI;
@@ -52,9 +62,13 @@ export class Controls {
   private currentRendererBackend: RendererBackendKind = 'webgl2';
   private webgpuSupported = false;
   private isSwitchingRenderer = false;
+  private currentScene: SceneId = DEFAULT_SCENE_ID;
 
   // Cached DOM references (matching index.html 100%)
+  private readonly heroEyebrowSpan = document.querySelector<HTMLSpanElement>('.hero-eyebrow span');
   private readonly greetingEl = document.getElementById('greeting');
+  private readonly greetingSubEl = document.getElementById('greeting-sub');
+  private readonly sceneSwitcher = document.getElementById('scene-switcher');
   private readonly toastEl = document.getElementById('status-toast');
   private readonly btnGpuEngine = document.getElementById('btn-gpu-engine') as HTMLButtonElement | null;
   private readonly gpuEngineIcon = document.getElementById('gpu-engine-icon');
@@ -97,6 +111,12 @@ export class Controls {
   private readonly liautoWing = document.getElementById('liauto-passenger-panel');
   private readonly btnLiautoCollapse = document.getElementById('btn-liauto-collapse') as HTMLButtonElement | null;
   private readonly btnLiautoRestore = document.getElementById('btn-liauto-restore') as HTMLButtonElement | null;
+  private readonly btnLiautoSceneNewyear = document.getElementById(
+    'btn-liauto-scene-newyear'
+  ) as HTMLButtonElement | null;
+  private readonly btnLiautoSceneChristmas = document.getElementById(
+    'btn-liauto-scene-christmas'
+  ) as HTMLButtonElement | null;
   private readonly liautoTo = document.getElementById('liauto-to');
   private readonly liautoLines = document.getElementById('liauto-lines');
   private readonly liautoSender = document.getElementById('liauto-sender');
@@ -195,15 +215,105 @@ export class Controls {
     }, durationMs);
   }
 
+  public syncScene(sceneId: SceneId): void {
+    const resolvedScene: SceneId = sceneId in SCENE_MAP ? sceneId : DEFAULT_SCENE_ID;
+    const meta = SCENE_MAP[resolvedScene];
+    this.currentScene = resolvedScene;
+    document.body.dataset.scene = resolvedScene;
+
+    // 1. Top-center scene switcher pills
+    const pills = this.sceneSwitcher?.querySelectorAll<HTMLButtonElement>('.scene-pill');
+    pills?.forEach((btn) => {
+      const isCurrent = btn.dataset.scene === resolvedScene;
+      btn.classList.toggle('active', isCurrent);
+      btn.setAttribute('aria-selected', String(isCurrent));
+    });
+
+    // 2. Li Auto co-pilot wing quick scene switcher pills
+    const isNewYear = resolvedScene === 'newyear';
+    const isChristmas = resolvedScene === 'christmas';
+    this.btnLiautoSceneNewyear?.classList.toggle('active', isNewYear);
+    this.btnLiautoSceneNewyear?.setAttribute('aria-selected', String(isNewYear));
+    this.btnLiautoSceneChristmas?.classList.toggle('active', isChristmas);
+    this.btnLiautoSceneChristmas?.setAttribute('aria-selected', String(isChristmas));
+
+    // 3. Hero eyebrow, subtitle, and built-in default greeting/firework text
+    if (this.heroEyebrowSpan) {
+      this.heroEyebrowSpan.textContent = meta.eyebrow;
+    }
+    if (this.greetingSubEl) {
+      this.greetingSubEl.textContent = meta.subtitle;
+    }
+
+    let blessingUpdated = false;
+    const currentGreeting = this.blessing.greetingTitle.trim();
+    if (!currentGreeting || BUILTIN_DEFAULT_GREETINGS.has(currentGreeting)) {
+      if (this.blessing.greetingTitle !== meta.defaultGreeting) {
+        this.blessing = { ...this.blessing, greetingTitle: meta.defaultGreeting };
+        blessingUpdated = true;
+      }
+      if (this.greetingEl && this.greetingEl.getAttribute('contenteditable') !== 'true') {
+        this.greetingEl.textContent = meta.defaultGreeting;
+      }
+    }
+
+    const currentFwText = this.blessing.fireworkText.trim();
+    if (!currentFwText || BUILTIN_DEFAULT_FIREWORK_TEXTS.has(currentFwText)) {
+      if (this.blessing.fireworkText !== meta.defaultFireworkText) {
+        this.blessing = { ...this.blessing, fireworkText: meta.defaultFireworkText };
+        blessingUpdated = true;
+      }
+    }
+
+    if (blessingUpdated) {
+      this.deps.onBlessingChange(this.blessing);
+    }
+
+    // 4. Context-aware Cinema Dock labels & tooltips
+    this.syncMode(this.deps.experience.getMode());
+
+    if (this.btnFireworks) {
+      const fwLabel = this.btnFireworks.querySelector('.dock-label');
+      if (fwLabel) {
+        fwLabel.textContent = meta.actionButtonLabel;
+      }
+      this.btnFireworks.title = isNewYear
+        ? '触发零点盛典烟花齐射 (G)'
+        : '燃放星穹文字烟花秀 (G)';
+    }
+
+    // 5. Li Auto co-pilot wing dynamic quick action labels
+    if (this.btnLiautoFireworks) {
+      this.btnLiautoFireworks.textContent = isNewYear ? '✦ 零点烟花齐射' : '✦ 燃放烟花秀';
+    }
+    if (this.btnLiautoNebula) {
+      this.btnLiautoNebula.textContent = isNewYear ? '✧ 切换无人机阵型' : '✧ 切换星云画廊';
+    }
+
+    // 6. Keep theme swatches & Li Auto wing metadata synced
+    this.syncThemeUI(this.deps.experience.getTheme());
+    this.syncLiautoWingContent();
+  }
+
   public syncMode(mode: SceneMode): void {
     if (!this.btnMode) return;
     const isNebula = mode === 'nebula';
     this.btnMode.classList.toggle('active', isNebula);
     this.btnMode.setAttribute('aria-pressed', String(isNebula));
+    const meta = SCENE_MAP[this.currentScene];
     const label = this.btnMode.querySelector('.dock-label');
     if (label) {
-      label.textContent = isNebula ? '聚树' : '星云';
+      label.textContent =
+        this.currentScene === 'newyear'
+          ? meta.modeButtonLabel
+          : isNebula
+            ? meta.modeAltLabel
+            : meta.modeButtonLabel;
     }
+    this.btnMode.title =
+      this.currentScene === 'newyear'
+        ? '切换新年无人机光影阵型 (T / X)'
+        : '圣诞树 ↔ 星云态变形 (T / X)';
   }
 
   public syncFireworks(active: boolean): void {
@@ -334,8 +444,7 @@ export class Controls {
       this.greetingEl.textContent = this.blessing.greetingTitle;
     }
 
-    this.syncThemeUI(this.deps.experience.getTheme());
-    this.syncMode(this.deps.experience.getMode());
+    this.syncScene(this.deps.experience.getScene());
     this.syncFireworks(this.deps.experience.isFireworksActive());
     this.syncPhotoCount(this.photos.length);
     this.syncSoundState();
@@ -432,6 +541,19 @@ export class Controls {
       { signal }
     );
 
+    // 1.5 Top-Center Cinema Scene Switcher
+    this.sceneSwitcher?.addEventListener(
+      'click',
+      (e) => {
+        const target = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('.scene-pill');
+        if (!target) return;
+        const sceneId = target.dataset.scene as SceneId | undefined;
+        if (!sceneId || !(sceneId in SCENE_MAP)) return;
+        this.handleSelectScene(sceneId);
+      },
+      { signal }
+    );
+
     // 2. Top-Right Quick Rail & GPU Engine / Ultrawide Switchers
     this.btnGpuEngine?.addEventListener('click', () => this.handleToggleRendererBackend(), { signal });
     this.btnUwCenter?.addEventListener('click', () => this.handleSetDisplayLayout('ultrawide'), { signal });
@@ -511,6 +633,14 @@ export class Controls {
     this.btnFull?.addEventListener('click', () => void this.handleToggleFullscreen(), { signal });
 
     // 6.5 Li Auto Co-Pilot Wing Quick Actions
+    this.btnLiautoSceneNewyear?.addEventListener('click', () => this.handleSelectScene('newyear'), {
+      signal,
+    });
+    this.btnLiautoSceneChristmas?.addEventListener(
+      'click',
+      () => this.handleSelectScene('christmas'),
+      { signal }
+    );
     this.btnLiautoCollapse?.addEventListener(
       'click',
       () => {
@@ -625,9 +755,15 @@ export class Controls {
       'click',
       () => {
         const fresh = resetBlessing();
-        this.applyBlessing(fresh);
-        this.populateBlessingForm(fresh);
-        this.showToast('已恢复默认冬日祝福');
+        const meta = SCENE_MAP[this.currentScene];
+        const sceneFresh: BlessingConfig = {
+          ...fresh,
+          greetingTitle: meta.defaultGreeting,
+          fireworkText: meta.defaultFireworkText,
+        };
+        this.applyBlessing(sceneFresh);
+        this.populateBlessingForm(sceneFresh);
+        this.showToast('已恢复当前剧目默认祝福');
       },
       { signal }
     );
@@ -708,7 +844,10 @@ export class Controls {
   private commitInlineGreeting(): void {
     if (!this.greetingEl) return;
     this.greetingEl.setAttribute('contenteditable', 'false');
-    const nextTitle = this.greetingEl.textContent?.trim() || this.greetingBackup || 'Merry Christmas';
+    const nextTitle =
+      this.greetingEl.textContent?.trim() ||
+      this.greetingBackup ||
+      SCENE_MAP[this.currentScene].defaultGreeting;
     this.greetingEl.textContent = nextTitle;
 
     if (nextTitle !== this.blessing.greetingTitle) {
@@ -794,11 +933,46 @@ export class Controls {
     this.showToast('正在重播三幕电影序曲…');
   }
 
+  private handleSelectScene(sceneId: SceneId): void {
+    const meta = SCENE_MAP[sceneId];
+    if (!meta) return;
+
+    if (!meta.available) {
+      this.deps.sound.playSparkChime(0.12);
+      this.showToast(UPCOMING_SCENE_TOAST, 3600);
+      return;
+    }
+
+    if (sceneId === this.currentScene && this.deps.experience.getScene() === sceneId) {
+      return;
+    }
+
+    this.deps.blessingFinale.hide();
+    this.deps.experience.setScene(sceneId);
+    this.deps.sound.playModeTransition(true);
+    this.syncScene(sceneId);
+    this.showToast(`剧目已切换：${meta.name} · ${meta.englishName}`, 3000);
+  }
+
+  private handleCycleScene(direction: 1 | -1): void {
+    if (LIVE_SCENES.length < 2) return;
+    const currentIndex = LIVE_SCENES.indexOf(this.currentScene);
+    const baseIndex = currentIndex >= 0 ? currentIndex : 0;
+    const nextIndex = (baseIndex + direction + LIVE_SCENES.length) % LIVE_SCENES.length;
+    this.handleSelectScene(LIVE_SCENES[nextIndex]);
+  }
+
   private handleToggleMode(): void {
     const nextMode = this.deps.experience.toggleMode();
     this.deps.sound.playModeTransition(nextMode === 'nebula');
     this.syncMode(nextMode);
-    this.showToast(nextMode === 'nebula' ? '粒子已舒展为漫天星云态' : '万千星尘已聚拢为圣诞树');
+    if (this.currentScene === 'newyear') {
+      this.showToast(
+        nextMode === 'nebula' ? '无人机星灯已切换至全景祝愿阵型' : '无人机群已重塑新年盛典主阵型'
+      );
+    } else {
+      this.showToast(nextMode === 'nebula' ? '粒子已舒展为漫天星云态' : '万千星尘已聚拢为圣诞树');
+    }
   }
 
   private handleSetMode(mode: SceneMode): void {
@@ -806,19 +980,29 @@ export class Controls {
     this.deps.experience.setMode(mode);
     this.deps.sound.playModeTransition(mode === 'nebula');
     this.syncMode(mode);
-    this.showToast(mode === 'nebula' ? '粒子已舒展为漫天星云态' : '万千星尘已聚拢为圣诞树');
+    if (this.currentScene === 'newyear') {
+      this.showToast(
+        mode === 'nebula' ? '无人机星灯已切换至全景祝愿阵型' : '无人机群已重塑新年盛典主阵型'
+      );
+    } else {
+      this.showToast(mode === 'nebula' ? '粒子已舒展为漫天星云态' : '万千星尘已聚拢为圣诞树');
+    }
   }
 
   private handleToggleFireworks(): void {
     if (this.deps.experience.isFireworksActive()) {
       this.deps.experience.stopFireworksShow();
       this.syncFireworks(false);
-      this.showToast('烟花秀已收束');
+      this.showToast(this.currentScene === 'newyear' ? '盛典烟花齐射已收束' : '烟花秀已收束');
     } else {
       this.deps.experience.triggerFireworksShow(this.blessing);
       this.deps.sound.playFireworkLaunch();
       this.syncFireworks(true);
-      this.showToast(`星穹烟花盛典开启 · 「${this.blessing.fireworkText}」`);
+      this.showToast(
+        this.currentScene === 'newyear'
+          ? `新年盛典零点烟花齐射开启 · 「${this.blessing.fireworkText}」`
+          : `星穹烟花盛典开启 · 「${this.blessing.fireworkText}」`
+      );
     }
   }
 
@@ -1381,6 +1565,14 @@ export class Controls {
 
     const key = e.key.toLowerCase();
     switch (key) {
+      case '[':
+        e.preventDefault();
+        this.handleCycleScene(-1);
+        break;
+      case ']':
+        e.preventDefault();
+        this.handleCycleScene(1);
+        break;
       case ' ':
         e.preventDefault();
         this.handleToggleRotate();

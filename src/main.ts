@@ -1,6 +1,7 @@
 import './style.css';
 
 import { SoundEngine } from './audio/SoundEngine';
+import { resolveInitialSceneFromUrl, SCENE_MAP } from './config/scenes';
 import { THEME_MAP } from './config/themes';
 import type { ExperienceAPI } from './contracts';
 import { HandController } from './interaction/HandController';
@@ -34,9 +35,11 @@ async function bootstrap(): Promise<void> {
     return;
   }
 
-  // Resolve persisted blessing & optional URL-shared theme/blessing override
+  // Resolve initial scene (defaults to Grand New Year Fireworks), blessing & optional URL share
+  const initialScene = resolveInitialSceneFromUrl();
+  const initialSceneMeta = SCENE_MAP[initialScene];
   let currentBlessing: BlessingConfig = loadBlessing();
-  let initialTheme: ThemeId = 'rose-gold';
+  let initialTheme: ThemeId = initialSceneMeta.recommendedTheme;
 
   const shared = readSharedConfigFromHash();
   if (shared) {
@@ -53,6 +56,12 @@ async function bootstrap(): Promise<void> {
             : currentBlessing.lines,
       };
     }
+  } else if (initialScene === 'newyear' && currentBlessing.greetingTitle === 'Merry Christmas') {
+    currentBlessing = {
+      ...currentBlessing,
+      greetingTitle: initialSceneMeta.defaultGreeting,
+      fireworkText: initialSceneMeta.defaultFireworkText,
+    };
   }
 
   const sound = new SoundEngine();
@@ -66,12 +75,17 @@ async function bootstrap(): Promise<void> {
 
   try {
     boot = await createCinemaExperience(canvas, sound, {
+      initialScene,
       initialTheme,
       callbacks: {
         onStatus: (msg) => controls?.showToast(msg),
         onIntroComplete: () => {
           document.body.classList.remove('intro-pending');
           blessingFinale.show(currentBlessing, 9500);
+        },
+        onSceneChange: (scene) => {
+          blessingFinale.hide();
+          controls?.syncScene(scene);
         },
         onModeChange: (mode) => {
           blessingFinale.hide();
@@ -172,6 +186,7 @@ async function bootstrap(): Promise<void> {
     },
   });
   controls.syncRendererBackend(boot.backend, boot.adapterLabel, boot.webgpuSupported);
+  controls.syncScene(experience.getScene());
 
   // Reveal UI cleanly once scene is running
   requestAnimationFrame(() => {
@@ -179,13 +194,16 @@ async function bootstrap(): Promise<void> {
   });
 
   if (shared) {
-    controls.showToast('✨ 已为你点亮专属分享星穹圣诞树', 3800);
+    controls.showToast('✨ 已为你点亮专属分享星落剧场', 3800);
   } else if (boot.backend === 'webgpu') {
-    controls.showToast(`⚡ 已启用原生 ${boot.adapterLabel} 电影渲染引擎`, 3600);
+    controls.showToast(
+      `⚡ ${SCENE_MAP[experience.getScene()].name} · ${boot.adapterLabel} 已启动`,
+      3600
+    );
   } else if (boot.fellBackFromWebGPU) {
     controls.showToast('✦ 当前环境不支持 WebGPU，已优雅降级至 WebGL2 HDR 电影引擎', 4000);
   } else {
-    controls.showToast('✨ 正在点亮星穹圣诞树 · 点击右上角开启交响配乐', 3600);
+    controls.showToast('✨ Starfall 星落剧场已点亮 · 点击天际任意位置自由放飞烟花', 3600);
   }
 
   // Clean up on unload

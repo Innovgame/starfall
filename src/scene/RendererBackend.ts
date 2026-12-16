@@ -3,6 +3,7 @@ import type {
   QualityLevel,
   RendererBackendKind,
   RendererPreference,
+  SceneId,
   ThemeId,
 } from '../types';
 import { Experience } from './Experience';
@@ -88,6 +89,7 @@ export async function createCinemaExperience(
   canvas: HTMLCanvasElement,
   sound: SoundEngineAPI,
   options: {
+    initialScene?: SceneId;
     initialTheme?: ThemeId;
     initialQuality?: QualityLevel;
     callbacks?: ExperienceCallbacks;
@@ -103,6 +105,7 @@ export async function createCinemaExperience(
     try {
       const { WebGPUExperience } = await import('./webgpu/WebGPUExperience');
       const webgpuExp = new WebGPUExperience(canvas, sound, {
+        initialScene: options.initialScene,
         initialTheme: options.initialTheme,
         initialQuality: options.initialQuality,
         adapterLabel: probe.adapterLabel,
@@ -134,6 +137,7 @@ export async function createCinemaExperience(
   }
 
   const webglExp = new Experience(targetCanvas, sound, {
+    initialScene: options.initialScene,
     initialTheme: options.initialTheme,
     initialQuality: options.initialQuality,
     callbacks: options.callbacks,

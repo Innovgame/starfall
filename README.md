@@ -9,21 +9,21 @@
 
 ## Visual Showcase · 电影级视觉实拍
 
-| 粉金星河圣诞树 · Rose Gold Nebula | 星云散开与流金 3D 照片画廊 · Nebula Gallery |
+| 新年盛典烟花 · Grand New Year Gala (WebGPU 默认首屏) | 粉金星河圣诞树 · Celestial Noel |
 | :---: | :---: |
-| <img src="./docs/images/preview-rosegold-tree.jpg" alt="Rose Gold Nebula Christmas Tree" width="440" /> | <img src="./docs/images/preview-nebula-gallery.jpg" alt="Spiral Nebula & 3D Golden Halo Photo Gallery" width="440" /> |
+| <img src="./docs/images/preview-newyear-gala.jpg" alt="Grand New Year Fireworks Harbor Gala" width="440" /> | <img src="./docs/images/preview-rosegold-tree.jpg" alt="Rose Gold Nebula Christmas Tree" width="440" /> |
 
-| 物理弹道与光波烟花秀 · Cinematic Fireworks | 2.39:1 变形宽银幕电影模式 · Anamorphic Cinema Mode |
+| 32:9 带鱼屏全景居中新年烟花 · Ultrawide New Year Panorama |
+| :---: |
+| <img src="./docs/images/preview-newyear-32x9.jpg" alt="32:9 Ultrawide Centered New Year Fireworks" width="880" /> |
+
+| 理想汽车 32:9 双联屏新年盛典 · Li Auto Dual-Screen Mode |
+| :---: |
+| <img src="./docs/images/preview-newyear-liauto.jpg" alt="Li Auto 32:9 Dual-Screen New Year Gala" width="880" /> |
+
+| 星云散开与流金 3D 照片画廊 · Nebula Gallery | 2.39:1 变形宽银幕电影模式 · Anamorphic Cinema Mode |
 | :---: | :---: |
-| <img src="./docs/images/preview-fireworks.jpg" alt="Cinematic 3D Fireworks & Shockwave" width="440" /> | <img src="./docs/images/preview-cinema-mode.jpg" alt="2.39:1 Anamorphic Cinema Mode" width="440" /> |
-
-| 理想汽车 32:9 双联带鱼屏避缝模式 · Li Auto Dual-Screen |
-| :---: |
-| <img src="./docs/images/preview-liauto-dual.jpg" alt="Li Auto 32:9 Dual-Screen Panoramic Mode" width="880" /> |
-
-| 32:9 带鱼屏全景居中模式 · Ultrawide Centered Panorama |
-| :---: |
-| <img src="./docs/images/preview-ultrawide-center.jpg" alt="32:9 Ultrawide Centered Panorama" width="880" /> |
+| <img src="./docs/images/preview-nebula-gallery.jpg" alt="Spiral Nebula & 3D Golden Halo Photo Gallery" width="440" /> | <img src="./docs/images/preview-cinema-mode.jpg" alt="2.39:1 Anamorphic Cinema Mode" width="440" /> |
 
 ---
 

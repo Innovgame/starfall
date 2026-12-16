@@ -3,13 +3,14 @@ import { createThemeColorSet, lerpThemeColorSet, QUALITY_PRESETS, THEME_MAP } fr
 import type { ExperienceAPI, ExperienceCallbacks, SoundEngineAPI } from '../../contracts';
 import type {
   BlessingConfig, DisplayLayoutMode, EffectiveDisplayLayout, GestureState, PhotoItem,
-  QualityLevel, SceneMode, ThemeColorSet, ThemeId,
+  QualityLevel, SceneId, SceneMode, ThemeColorSet, ThemeId,
 } from '../../types';
 import { WebGPUSceneNodes } from './WebGPUSceneNodes';
 
 const { clamp, damp, lerp } = THREE.MathUtils;
 const INTRO_SECONDS = 6.6;
 const HOME = new THREE.Spherical(20.8, 1.46, .25);
+const HARBOR = new THREE.Spherical(22.8, 1.46, 0);
 const layouts: DisplayLayoutMode[] = ['auto', 'ultrawide', 'liauto-dual', 'standard'];
 
 export class WebGPUExperience implements ExperienceAPI {
@@ -34,6 +35,7 @@ export class WebGPUExperience implements ExperienceAPI {
   private targetColors: ThemeColorSet;
   private theme: ThemeId;
   private quality: QualityLevel;
+  private scene: SceneId;
   private mode: SceneMode = 'tree';
   private layout: DisplayLayoutMode = 'auto';
   private effective: EffectiveDisplayLayout = 'standard';
@@ -46,8 +48,10 @@ export class WebGPUExperience implements ExperienceAPI {
   private disposed = false;
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly sound: SoundEngineAPI, options: {
-    initialTheme?: ThemeId; initialQuality?: QualityLevel; adapterLabel?: string; callbacks?: ExperienceCallbacks;
+    initialScene?: SceneId; initialTheme?: ThemeId; initialQuality?: QualityLevel; adapterLabel?: string; callbacks?: ExperienceCallbacks;
   } = {}) {
+    this.scene = options.initialScene === 'christmas' ? 'christmas' : 'newyear';
+    if (this.scene === 'newyear') this.target.copy(HARBOR);
     this.callbacks = options.callbacks ?? {};
     this.adapter = options.adapterLabel || 'WebGPU · WGSL';
     this.theme = options.initialTheme ?? 'rose-gold';
@@ -71,6 +75,7 @@ export class WebGPUExperience implements ExperienceAPI {
       renderer.toneMappingExposure = 1.05;
       this.nodes = new WebGPUSceneNodes(renderer, this.camera, this.colors, QUALITY_PRESETS[this.quality], this.sound, this.callbacks);
       this.resize(true);
+      this.nodes.setScene(this.scene);
       this.advance(0);
       // Let shader graph construction fail inside the caller's fallback boundary.
       this.nodes.render();
@@ -100,6 +105,7 @@ export class WebGPUExperience implements ExperienceAPI {
     u.energy.value = audio.energy;
     u.beat.value = audio.beat;
     u.shimmer.value += dt * (2.45 + audio.treble * 6);
+    u.transition.value = Math.max(0, u.transition.value - dt * 1.5);
     u.flash.value = Math.max(0, u.flash.value - dt * 2.4);
     u.shock.value = Math.max(0, u.shock.value - dt * 1.18);
     u.cinemaBars.value = damp(u.cinemaBars.value, Number(this.cinema), 4.6, dt);
@@ -117,8 +123,8 @@ export class WebGPUExperience implements ExperienceAPI {
       if (this.introElapsed === INTRO_SECONDS) this.callbacks.onIntroComplete?.();
     }
     const dual = this.effective === 'liauto-dual';
-    const nextOffset = dual && this.mode === 'tree' ? .215 : 0;
-    u.wideSpan.value = damp(u.wideSpan.value, dual ? 1.68 : this.effective === 'ultrawide' ? 1.42 : 1, 3.6, dt);
+    const nextOffset = dual && this.scene === 'christmas' && this.mode === 'tree' ? .215 : 0;
+    u.wideSpan.value = damp(u.wideSpan.value, this.span(), 3.6, dt);
     // Keep the tree and medallions inside the usable height of the film gate.
     const aspect = this.camera.aspect;
     const zoom = lerp(Math.min(1, aspect / .69), Math.min(1, aspect / 2.39), u.cinemaBars.value);
@@ -140,7 +146,16 @@ export class WebGPUExperience implements ExperienceAPI {
     const show = this.isFireworksActive();
     const free = !this.pointers.size && !this.isPhotoFocused();
     let height = show ? 1.45 : this.mode === 'nebula' ? .1 : .35;
-    if (free && !show && this.introElapsed < INTRO_SECONDS) {
+    if (this.scene === 'newyear') {
+      // Keep the skyline in view and the camera above the waterline.
+      height = 1.4;
+      if (free && (this.cinema || this.rotate)) {
+        target.theta = damp(target.theta, (this.cinema ? .16 : .055) * Math.sin(t * .17), 1.4, dt);
+        if (this.cinema) target.radius = damp(target.radius, HARBOR.radius + 1.6 * Math.sin(t * .24), 1.2, dt);
+      }
+      target.theta = clamp(target.theta, -.48, .48);
+      target.phi = clamp(target.phi, 1.15, 1.64);
+    } else if (free && !show && this.introElapsed < INTRO_SECONDS) {
       const crane = 1 - (1 - this.introElapsed / INTRO_SECONDS) ** 3;
       target.set(lerp(14.5, HOME.radius, crane), lerp(1.74, HOME.phi, crane), HOME.theta - 1.35 * (1 - crane));
       height = lerp(-2.2, .35, crane);
@@ -169,6 +184,12 @@ export class WebGPUExperience implements ExperienceAPI {
     this.nodes.u.worldPerPixel.value = 2 / (this.canvas.height * this.camera.projectionMatrix.elements[5]);
   }
 
+  private span() {
+    if (this.effective === 'liauto-dual') return 1.68;
+    if (this.effective === 'ultrawide') return 1.42;
+    return this.scene === 'newyear' ? clamp(innerWidth / Math.max(1, innerHeight) / 1.48, .52, 1) : 1;
+  }
+
   private resize(notify = false) {
     const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
     const previous = this.effective;
@@ -176,6 +197,7 @@ export class WebGPUExperience implements ExperienceAPI {
     document.body.dataset.layout = this.effective;
     document.body.classList.toggle('is-ultrawide', this.effective !== 'standard');
     document.body.classList.toggle('is-liauto-dual', this.effective === 'liauto-dual');
+    if (!this.lastFrame && this.scene === 'newyear') this.nodes.u.wideSpan.value = this.span();
     this.camera.fov = this.effective === 'standard' ? 45 : 41.5;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, QUALITY_PRESETS[this.quality].maxDpr));
     this.renderer.setSize(w, h, false);
@@ -227,7 +249,7 @@ export class WebGPUExperience implements ExperienceAPI {
       if (!pointers.delete(e.pointerId) || this.moved >= 9) return;
       const { x, y } = this.ndc(e);
       const gallery = this.nodes.gallery;
-      if (this.nodes.u.morph.value > .35) {
+      if (this.scene === 'christmas' && this.nodes.u.morph.value > .35) {
         const picked = gallery.pickAtNdc(x, y, this.camera);
         if (picked && gallery.getFocusedPhoto()?.id !== picked.id) { gallery.focusPhotoById(picked.id); return; }
         if (this.isPhotoFocused()) { this.unfocusPhoto(); return; }
@@ -243,6 +265,32 @@ export class WebGPUExperience implements ExperienceAPI {
     }, { passive: false, signal });
   }
 
+  setScene(scene: SceneId): void {
+    if (scene === this.scene || (scene !== 'newyear' && scene !== 'christmas')) return;
+    if (!this.nodes) {
+      this.scene = scene;
+      this.target.copy(scene === 'newyear' ? HARBOR : HOME);
+      return;
+    }
+    this.stopFireworksShow();
+    this.unfocusPhoto();
+    this.setMode('tree');
+    this.scene = scene;
+    this.resetCamera();
+    const u = this.nodes.u;
+    if (scene === 'christmas' && this.introElapsed < INTRO_SECONDS) {
+      this.introElapsed = INTRO_SECONDS;
+      u.intro.value = 1;
+      this.callbacks.onIntroComplete?.();
+    }
+    u.wideSpan.value = this.span();
+    u.morph.value = 0;
+    u.shock.value = u.flash.value = u.transition.value = 1;
+    this.nodes.setScene(scene);
+    this.sound.playIntroSwell();
+    this.callbacks.onSceneChange?.(scene);
+  }
+  getScene(): SceneId { return this.scene; }
   setTheme(id: ThemeId) {
     this.theme = id;
     this.targetColors = createThemeColorSet(THEME_MAP[id]);
@@ -258,7 +306,7 @@ export class WebGPUExperience implements ExperienceAPI {
   }
   getQuality() { return this.quality; }
   setMode(mode: SceneMode) {
-    if (this.mode === mode) return;
+    if (this.scene === 'newyear' || this.mode === mode) return;
     this.mode = mode;
     const u = this.nodes.u;
     u.shock.value = Math.max(u.shock.value, .85);
@@ -270,7 +318,14 @@ export class WebGPUExperience implements ExperienceAPI {
     this.sound.playModeTransition(mode === 'nebula');
     this.callbacks.onModeChange?.(mode);
   }
-  toggleMode() { this.setMode(this.mode === 'tree' ? 'nebula' : 'tree'); return this.mode; }
+  toggleMode() {
+    if (this.scene === 'newyear') {
+      const label = this.nodes.gala.nextFormation();
+      this.callbacks.onStatus?.('无人机灯光秀 · ' + label);
+      this.sound.playModeTransition(true);
+    } else this.setMode(this.mode === 'tree' ? 'nebula' : 'tree');
+    return this.mode;
+  }
   getMode() { return this.mode; }
   setAutoRotate(enabled: boolean) { this.rotate = enabled; }
   isAutoRotate() { return this.rotate; }
@@ -288,6 +343,10 @@ export class WebGPUExperience implements ExperienceAPI {
   }
 
   replayIntro() {
+    if (this.scene === 'newyear') {
+      this.resetCamera();
+      this.nodes.gala.opening();
+    }
     this.setMode('tree');
     this.nodes.gallery.unfocus();
     this.introElapsed = this.nodes.u.intro.value = 0;
@@ -296,23 +355,35 @@ export class WebGPUExperience implements ExperienceAPI {
   }
   resetCamera() {
     this.nodes.gallery.unfocus();
-    this.target.copy(HOME);
-    this.orbit.theta = HOME.theta + (this.orbit.theta - HOME.theta) % (Math.PI * 2);
+    const home = this.scene === 'newyear' ? HARBOR : HOME;
+    this.target.copy(home);
+    this.orbit.theta = home.theta + THREE.MathUtils.euclideanModulo(this.orbit.theta - home.theta + Math.PI, Math.PI * 2) - Math.PI;
   }
   triggerFireworksShow(blessing: BlessingConfig) {
+    if (this.scene === 'newyear') {
+      this.resetCamera();
+      this.nodes.gala.startShow(blessing.fireworkText);
+      return;
+    }
     this.nodes.gallery.unfocus();
     this.setMode('tree');
     this.target.radius = Math.max(this.target.radius, 23);
     this.target.phi = clamp(this.target.phi, 1.38, 1.56);
     this.nodes.fireworks.startShow(this.nodes.gallery.getPhotos(), blessing, this.colors);
   }
-  stopFireworksShow() { this.nodes.fireworks.stopShow(); }
-  isFireworksActive() { return this.nodes.fireworks.isActive(); }
+  stopFireworksShow() {
+    if (this.scene === 'newyear') this.nodes.gala.stopShow();
+    else this.nodes.fireworks.stopShow();
+  }
+  isFireworksActive() {
+    return this.scene === 'newyear' ? this.nodes.gala.isActive() : this.nodes.fireworks.isActive();
+  }
   setPhotos(photos: PhotoItem[]) {
     this.nodes.setPhotos(photos);
     this.callbacks.onPhotoCountChange?.(photos.length);
   }
   focusNearestPhoto() {
+    if (this.scene === 'newyear') return false;
     this.setMode('nebula');
     return this.nodes.gallery.focusNearestToCamera(this.camera);
   }
@@ -324,6 +395,10 @@ export class WebGPUExperience implements ExperienceAPI {
   isPhotoFocused() { return this.nodes.gallery.getFocusedPhoto() !== null; }
   scatterSparkAtNdc(x: number, y: number) {
     if (!this.intersect(new THREE.Vector2(x, y))) return;
+    if (this.scene === 'newyear') {
+      this.nodes.gala.launch(this.hit.x, Math.max(-3, this.hit.y), this.hit.z);
+      return;
+    }
     this.nodes.sparks.triggerAt(this.hit, this.colors);
     this.nodes.u.shock.value = Math.max(this.nodes.u.shock.value, .32);
     this.sound.playSparkChime((y + 1) * .5);

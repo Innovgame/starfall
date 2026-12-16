@@ -22,8 +22,8 @@
     />
   </head>
   <body>
-    <!-- Full-viewport 3D WebGL2 Canvas -->
-    <canvas id="scene" aria-label="Celestial Noel 3D Particle Christmas Tree"></canvas>
+    <!-- Full-viewport 3D WebGPU / WebGL2 Canvas -->
+    <canvas id="scene" aria-label="Starfall 星落剧场 3D Particle Theater"></canvas>
 
     <!-- Subtle Cinema Letterbox Bars (revealed in Cinema Mode) -->
     <div class="cinema-bar cinema-bar-top" aria-hidden="true"></div>
@@ -38,7 +38,7 @@
             fill="currentColor"
           />
         </svg>
-        <span>WINTER PREMIERE EDITION</span>
+        <span>STARFALL · NEW YEAR GALA</span>
       </div>
       <h1
         id="greeting"
@@ -47,9 +47,9 @@
         spellcheck="false"
         title="双击编辑标题 · Double-click to edit"
       >
-        Merry Christmas
+        Happy New Year
       </h1>
-      <p id="greeting-sub" class="greeting-sub">Celestial Noel · 星穹圣诞树</p>
+      <p id="greeting-sub" class="greeting-sub">Starfall · 新年海湾盛典烟花</p>
       <button
         id="btn-gpu-engine"
         class="gpu-engine-pill is-webgl2"
@@ -63,6 +63,91 @@
         <span id="gpu-engine-switch-hint" class="gpu-engine-switch-hint">⇄</span>
       </button>
     </header>
+
+    <!-- Top-Center Floating Cinema Scene Switcher -->
+    <nav
+      id="scene-switcher"
+      class="scene-switcher hud-element"
+      role="tablist"
+      aria-label="Starfall 星落剧场场景剧目切换"
+    >
+      <button
+        type="button"
+        class="scene-pill active"
+        role="tab"
+        aria-selected="true"
+        data-scene="newyear"
+        title="新年盛典烟花 · Grand New Year Gala ([ / ])"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="2.5" x2="12" y2="6.5" />
+          <line x1="12" y1="17.5" x2="12" y2="21.5" />
+          <line x1="2.5" y1="12" x2="6.5" y2="12" />
+          <line x1="17.5" y1="12" x2="21.5" y2="12" />
+          <line x1="5.4" y1="5.4" x2="8.2" y2="8.2" />
+          <line x1="15.8" y1="15.8" x2="18.6" y2="18.6" />
+          <line x1="18.6" y1="5.4" x2="15.8" y2="8.2" />
+          <line x1="8.2" y1="15.8" x2="5.4" y2="18.6" />
+          <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+        </svg>
+        <span class="scene-pill-label">新年烟花</span>
+      </button>
+
+      <button
+        type="button"
+        class="scene-pill"
+        role="tab"
+        aria-selected="false"
+        data-scene="christmas"
+        title="星穹圣诞树 · Celestial Noel ([ / ])"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 2.4l.95 2.05 2.2.35-1.6 1.55.38 2.15L12 7.45 10.07 8.5l.38-2.15-1.6-1.55 2.2-.35L12 2.4z" fill="currentColor" stroke="none" />
+          <path d="M12 8.2L17 14h-2.3l3.1 4.8H6.2L9.3 14H7l5-5.8z" />
+          <line x1="12" y1="18.8" x2="12" y2="21.5" />
+        </svg>
+        <span class="scene-pill-label">星穹圣诞</span>
+      </button>
+
+      <button
+        type="button"
+        class="scene-pill is-upcoming"
+        role="tab"
+        aria-selected="false"
+        data-scene="snow"
+        title="冬夜雪境 · Winter Snow Sanctuary（即将上线）"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="2.5" x2="12" y2="21.5" />
+          <line x1="3.8" y1="7.25" x2="20.2" y2="16.75" />
+          <line x1="20.2" y1="7.25" x2="3.8" y2="16.75" />
+          <polyline points="9.8 4.8 12 6.8 14.2 4.8" />
+          <polyline points="9.8 19.2 12 17.2 14.2 19.2" />
+          <polyline points="5.2 10.2 7.8 9.6 7.4 7" />
+          <polyline points="18.8 13.8 16.2 14.4 16.6 17" />
+        </svg>
+        <span class="scene-pill-label">冬夜雪境</span>
+        <span class="scene-upcoming-tag">预告</span>
+      </button>
+
+      <button
+        type="button"
+        class="scene-pill is-upcoming"
+        role="tab"
+        aria-selected="false"
+        data-scene="meteor"
+        title="璀璨流星雨 · Perseid Meteor Shower（即将上线）"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16.8 5.2l1.1 2.4 2.6.4-1.9 1.8.45 2.5-2.25-1.2-2.25 1.2.45-2.5-1.9-1.8 2.6-.4 1.1-2.4z" fill="currentColor" stroke="none" />
+          <line x1="13" y1="11" x2="4.5" y2="19.5" />
+          <line x1="10.2" y1="9.2" x2="4" y2="15.4" opacity="0.65" />
+          <line x1="14.8" y1="13.8" x2="8.8" y2="19.8" opacity="0.65" />
+        </svg>
+        <span class="scene-pill-label">流星雨</span>
+        <span class="scene-upcoming-tag">预告</span>
+      </button>
+    </nav>
 
     <!-- Top-Right Minimal Quick-Action Vertical Rail -->
     <aside class="quick-rail" aria-label="Quick Actions">
@@ -261,14 +346,14 @@
             <circle cx="18.5" cy="18" r="1.4" />
             <circle cx="5.5" cy="18.5" r="1.1" />
           </svg>
-          <span class="dock-label">星云</span>
+          <span class="dock-label">阵型</span>
         </button>
 
         <button
           id="btn-fireworks"
           class="dock-btn"
           type="button"
-          title="燃放星穹文字烟花秀 (G)"
+          title="触发零点盛典烟花齐射 (G)"
           aria-pressed="false"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -282,7 +367,7 @@
             <line x1="8.1" y1="15.9" x2="5.3" y2="18.7" />
             <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
           </svg>
-          <span class="dock-label">烟花</span>
+          <span class="dock-label">齐射</span>
         </button>
       </div>
 
@@ -520,18 +605,56 @@
           </svg>
         </button>
       </div>
+      <div class="liauto-scene-row" role="tablist" aria-label="副驾快速切换剧目">
+        <button
+          id="btn-liauto-scene-newyear"
+          class="liauto-scene-btn active"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          data-scene="newyear"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="2.5" x2="12" y2="6.5" />
+            <line x1="12" y1="17.5" x2="12" y2="21.5" />
+            <line x1="2.5" y1="12" x2="6.5" y2="12" />
+            <line x1="17.5" y1="12" x2="21.5" y2="12" />
+            <line x1="5.4" y1="5.4" x2="8.2" y2="8.2" />
+            <line x1="15.8" y1="15.8" x2="18.6" y2="18.6" />
+            <line x1="18.6" y1="5.4" x2="15.8" y2="8.2" />
+            <line x1="8.2" y1="15.8" x2="5.4" y2="18.6" />
+            <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+          </svg>
+          <span>新年盛典烟花</span>
+        </button>
+        <button
+          id="btn-liauto-scene-christmas"
+          class="liauto-scene-btn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          data-scene="christmas"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2.4l.95 2.05 2.2.35-1.6 1.55.38 2.15L12 7.45 10.07 8.5l.38-2.15-1.6-1.55 2.2-.35L12 2.4z" fill="currentColor" stroke="none" />
+            <path d="M12 8.2L17 14h-2.3l3.1 4.8H6.2L9.3 14H7l5-5.8z" />
+            <line x1="12" y1="18.8" x2="12" y2="21.5" />
+          </svg>
+          <span>星穹圣诞树</span>
+        </button>
+      </div>
       <p id="liauto-to" class="liauto-to">TO: 亲爱的你</p>
       <div id="liauto-lines" class="liauto-lines"></div>
       <div class="liauto-meta-row">
         <span id="liauto-sender" class="liauto-sender">— 星穹之约 —</span>
-        <span id="liauto-theme-pill" class="liauto-theme-pill">粉金星河</span>
+        <span id="liauto-theme-pill" class="liauto-theme-pill">赤金烈焰</span>
       </div>
       <div class="liauto-quick-grid">
         <button id="btn-liauto-center" class="liauto-action-btn liauto-action-center" type="button">
           ⊞ 切换场景居中显示
         </button>
-        <button id="btn-liauto-fireworks" class="liauto-action-btn" type="button">✦ 燃放烟花秀</button>
-        <button id="btn-liauto-nebula" class="liauto-action-btn" type="button">✧ 切换星云画廊</button>
+        <button id="btn-liauto-fireworks" class="liauto-action-btn" type="button">✦ 零点烟花齐射</button>
+        <button id="btn-liauto-nebula" class="liauto-action-btn" type="button">✧ 切换无人机阵型</button>
         <button id="btn-liauto-music" class="liauto-action-btn" type="button">♪ 切换乐章</button>
         <button id="btn-liauto-community" class="liauto-action-btn" type="button">❖ 群码与赞赏</button>
       </div>
@@ -543,7 +666,7 @@
 
     <!-- Micro Keyboard Shortcut Hint -->
     <p id="hint" class="micro-hint hud-element" aria-hidden="true">
-      拖拽环绕 · 滚轮缩放 · <kbd>Space</kbd> 旋转 · <kbd>T</kbd>/<kbd>X</kbd> 树/星云 · <kbd>G</kbd> 烟花 · <kbd>W</kbd> 带鱼屏 · <kbd>F</kbd> 全屏 · <kbd>C</kbd> 电影 · <kbd>H</kbd> 隐藏
+      拖拽环绕 · 滚轮缩放 · <kbd>[</kbd>/<kbd>]</kbd> 切换剧目 · <kbd>Space</kbd> 旋转 · <kbd>T</kbd>/<kbd>X</kbd> 阵型/星云 · <kbd>G</kbd> 烟花 · <kbd>W</kbd> 带鱼屏 · <kbd>F</kbd> 全屏 · <kbd>C</kbd> 电影 · <kbd>H</kbd> 隐藏
     </p>
 
     <!-- Collapsible Camera Gesture Preview Floating Card -->

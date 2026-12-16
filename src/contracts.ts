@@ -8,6 +8,7 @@ import type {
   PhotoItem,
   QualityLevel,
   RendererBackendKind,
+  SceneId,
   SceneMode,
   ThemeColorSet,
   ThemeId,
@@ -16,6 +17,7 @@ import type {
 export interface ExperienceCallbacks {
   onStatus?: (message: string) => void;
   onIntroComplete?: () => void;
+  onSceneChange?: (scene: SceneId) => void;
   onModeChange?: (mode: SceneMode) => void;
   onDisplayLayoutChange?: (
     mode: DisplayLayoutMode,
@@ -27,6 +29,8 @@ export interface ExperienceCallbacks {
 }
 
 export interface ExperienceAPI {
+  setScene(scene: SceneId): void;
+  getScene(): SceneId;
   setTheme(id: ThemeId): void;
   getTheme(): ThemeId;
   setQuality(level: QualityLevel): void;
