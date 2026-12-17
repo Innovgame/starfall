@@ -193,6 +193,7 @@ function buildParticleRealm(totalCount: number): RealmBuffers {
   const reflG = new Float32Array(reflCap);
   const reflB = new Float32Array(reflCap);
   const reflS = new Float32Array(reflCap);
+  const reflRole = new Uint8Array(reflCap);
   let reflCount = 0;
   let reflSeen = 0;
 
@@ -206,6 +207,7 @@ function buildParticleRealm(totalCount: number): RealmBuffers {
     role: number,
     size: number,
     mirrorChance = 0,
+    mirrorRole: 5 | 6 = 5,
   ) => {
     if (writeIdx >= totalCount) return;
     const p3 = writeIdx * 3;
@@ -234,6 +236,7 @@ function buildParticleRealm(totalCount: number): RealmBuffers {
         reflG[slot] = g;
         reflB[slot] = b;
         reflS[slot] = size;
+        reflRole[slot] = mirrorRole;
       }
     }
   };
@@ -798,7 +801,7 @@ function buildParticleRealm(totalCount: number): RealmBuffers {
         const r = 1.0 * (1 - mistTint * 0.45) + 0.35 * mistTint;
         const g = 0.76 * (1 - mistTint * 0.25) + 0.55 * mistTint;
         const b = 0.38 * (1 - mistTint * 0.3) + 0.78 * mistTint;
-        pushParticle(bx, py + spread() * 0.025, z + sideZ + spread() * 0.035, r, g, b, 2, 0.62 + rand() * 0.38, 0.44);
+        pushParticle(bx, py + spread() * 0.025, z + sideZ + spread() * 0.035, r, g, b, 2, 0.62 + rand() * 0.38, 0.54, 6);
       } else if (pick < 0.64) {
         // Stone spandrel masonry between arch curve & deck (zero fill inside the open arch void!)
         const py = botY + rand() * (topY - botY);
@@ -818,11 +821,11 @@ function buildParticleRealm(totalCount: number): RealmBuffers {
           ly + spread() * 0.10,
           z + depth * 0.54 + spread() * 0.07,
           1.0,
-          isHeart ? 0.88 : 0.34,
-          isHeart ? 0.44 : 0.12,
+          isHeart ? 0.76 : 0.19,
+          isHeart ? 0.30 : 0.045,
           isHeart ? 3 : 2,
-          isHeart ? 1.15 + rand() * 0.45 : 0.82 + rand() * 0.36,
-          0.66,
+          isHeart ? 1.04 + rand() * 0.40 : 0.82 + rand() * 0.36,
+          0.78, 6,
         );
       }
     }
@@ -976,11 +979,17 @@ function buildParticleRealm(totalCount: number): RealmBuffers {
       const lz = -17.2 + Math.pow(lane, 0.92) * 21.2;
       const frustumHalfW = Math.max(4.5, (22.8 - lz) * 0.44);
       const lx = side * (1.8 + Math.pow(rand(), 0.78) * Math.min(18.0, frustumHalfW));
-      const scale = 0.52 + 0.36 * THREE.MathUtils.smoothstep(lz, -17.2, 4.2);
+      const scale = 0.62 + 0.42 * THREE.MathUtils.smoothstep(lz, -17.2, 4.2);
 
       for (let i = 0; i < perLotus; i++) {
         const pick = rand();
-        if (pick < 0.74) {
+        if (pick < 0.16) {
+          // Sparse, broken arcs at the waterline, drawn from the petal budget.
+          const a = rand() * TAU;
+          const r = (i % 2 ? 1.08 : 1.44) * scale + spread() * 0.07;
+          pushParticle(lx + Math.cos(a) * r, WATER_Y + 0.02, lz + Math.sin(a) * r,
+            1, 0.46, 0.12, 7, 0.85 + rand() * 0.48);
+        } else if (pick < 0.79) {
           // Two tiers of curved 3D cupped lotus petals (8 petals per tier!)
           const inner = rand() < 0.4;
           const petals = 8;
@@ -997,11 +1006,11 @@ function buildParticleRealm(totalCount: number): RealmBuffers {
             WATER_Y + 0.08 + cupY,
             lz + Math.sin(ang) * r,
             1.0,
-            isEdge ? 0.76 : 0.46 + u * 0.24,
-            isEdge ? 0.84 : 0.58 + u * 0.18,
+            isEdge ? 0.58 : 0.12 + u * 0.2,
+            isEdge ? 0.32 : 0.09 + u * 0.14,
             isEdge ? 2 : 0,
-            0.55 + rand() * 0.42,
-            0.48,
+            0.68 + rand() * 0.42,
+            0.48, 6,
           );
         } else {
           // Warm golden candle heart glowing inside the lotus blossom!
@@ -1010,14 +1019,14 @@ function buildParticleRealm(totalCount: number): RealmBuffers {
           const isSpark = rand() < 0.38;
           pushParticle(
             lx + Math.cos(a) * rr,
-            WATER_Y + 0.16 + rand() * 0.26 * scale,
+            WATER_Y + 0.18 + (0.22 + rand() * 0.4) * scale,
             lz + Math.sin(a) * rr,
             1.0,
-            isSpark ? 0.92 : 0.78,
-            isSpark ? 0.52 : 0.28,
+            isSpark ? 0.85 : 0.46,
+            isSpark ? 0.38 : 0.085,
             isSpark ? 3 : 1,
             isSpark ? 0.95 + rand() * 0.45 : 0.72 + rand() * 0.38,
-            0.65,
+            0.82, 6,
           );
         }
       }
@@ -1091,15 +1100,16 @@ function buildParticleRealm(totalCount: number): RealmBuffers {
   let rCursor = 0;
   while (writeIdx < totalCount && reflCount > 0) {
     const k = rCursor++ % reflCount;
-    const dy = (reflY[k] - WATER_Y) * 0.82;
+    const lantern = reflRole[k] === 6;
+    const dy = (reflY[k] - WATER_Y) * (lantern ? 0.96 : 0.82);
     pushParticle(
       reflX[k] + spread() * 0.08,
       WATER_Y - 0.06 - dy,
       reflZ[k] + spread() * 0.12,
       reflR[k],
-      reflG[k] * 0.92,
-      reflB[k] * 0.85,
-      5,
+      reflG[k] * (lantern ? 0.72 : 0.92),
+      reflB[k] * (lantern ? 0.38 : 0.85),
+      reflRole[k],
       reflS[k] * 1.15,
       0,
     );
@@ -1135,7 +1145,11 @@ function particleLanternRealm(
   const outline = mask(2);
   const diamond = mask(3);
   const dust = mask(4);
-  const refl = mask(5);
+  // Roles 5–7 distinguish general reflections, warm reflected lights and lotus wakes.
+  const lanternRefl = mask(6);
+  const wake = mask(7);
+  const refl = mask(5).add(lanternRefl);
+  const waterLight = lanternRefl.add(wake);
 
   const { time, bass, shock } = u;
   const wave = time.mul(0.92).add(phase);
@@ -1147,7 +1161,10 @@ function particleLanternRealm(
   // Subtle organic breathing, rising dust drift, and horizontal wave shimmer on mirrored reflections!
   const breath = sin(wave.add(h.mul(8))).mul(0.005).add(bass.mul(0.014)).add(1);
   const dustLift = life.mul(1.85).sub(0.55).mul(dust);
-  const reflRipple = sin(scaledBase.y.mul(8.5).sub(time.mul(2.3)).add(phase)).mul(0.18).mul(refl);
+  // Neighbouring glints ride the same wave, with smaller random capillary ripples.
+  const ripplePhase = scaledBase.y.mul(8.5).add(scaledBase.z.mul(3.8)).add(scaledBase.x.mul(0.84)).sub(time.mul(2.3));
+  const crest = pulse(ripplePhase.add(phase.mul(0.28)));
+  const reflRipple = sin(ripplePhase).mul(0.14).add(sin(wave).mul(0.06)).mul(refl);
   const bob = sin(wave.mul(1.15)).mul(0.022).mul(refl.oneMinus());
 
   const rested = vec3(
@@ -1182,7 +1199,7 @@ function particleLanternRealm(
   const d = modelViewMatrix.mul(vec4(pos, 1)).z.negate().max(0.2);
   const focusDist = length(cameraPosition.sub(vec3(0, 0, -21.0)));
   const dofBlur = smoothstep(9.0, 34.0, abs(d.sub(focusDist)));
-  const blur = clamp(dofBlur.add(refl.mul(0.45)), 0, 1);
+  const blur = clamp(dofBlur.add(refl.mul(0.45)), 0, 1).mul(waterLight.mul(0.52).oneMinus());
 
   const sparkle = pow(pulse(u.shimmer.mul(rnd.add(0.7)).add(phase)), 14);
 
@@ -1204,6 +1221,7 @@ function particleLanternRealm(
   gain = mix(gain, sparkle.mul(pow(rnd, 2.6)).mul(3.4).add(0.26), diamond);
   gain = mix(gain, sparkle.mul(0.62).add(0.18).mul(sin(life.mul(Math.PI))), dust);
   gain = mix(gain, rnd.mul(0.18).add(0.12).mul(pulse(wave.mul(2.1)).mul(0.35).add(0.75)), refl);
+  gain = mix(gain, crest.mul(crest).mul(0.34).add(0.045).mul(rnd.mul(0.55).add(0.62)), waterLight);
   gain = gain.mul(aerial.mul(0.32).oneMinus());
 
   const hot = mix(col, vec3(1.0, 0.96, 0.88), smoothstep(0.75, 3.0, gain).mul(0.58));
@@ -1235,7 +1253,7 @@ function particleLanternRealm(
     'Particle-Painted Oriental Realm',
     count,
     pos,
-    scale,
+    vec2(waterLight.mul(crest.mul(1.45).add(0.85)).add(1), waterLight.mul(0.32).oneMinus()).mul(scale),
     glow,
     starlight(varying(diamond), varying(blur.mul(0.72))),
   );
@@ -1246,12 +1264,27 @@ function particleLanternRealm(
 // ---------------------------------------------------------------------------
 // Layer 3: Sweeping Auspicious Celestial Silk Ribbons (祥云流光丝带 — inspired by Christmas ribbons!)
 // ---------------------------------------------------------------------------
+const FORMATION_Y = 5.35;
+const FORMATION_Z = -15.2;
+
+// Additive layers cannot occlude each other. Intersect the sightline with the
+// drone plane so the opening follows the formation even when orbiting the lake.
+function formationClearance(pos: Expr, lanternMix: UniformNode<number>) {
+  const ray = pos.sub(cameraPosition);
+  const plane = cameraPosition.xy.add(ray.xy.mul(cameraPosition.z.sub(FORMATION_Z).div(ray.z.negate().max(0.1))));
+  const offset = abs(plane.sub(vec2(0, FORMATION_Y + 0.45)));
+  const lantern = length(offset.div(vec2(3.65, 4.85)));
+  const text = max(offset.x.div(6.65), offset.y.div(2.65));
+  return smoothstep(0.98, 1.52, mix(text, lantern, lanternMix));
+}
+
 function auspiciousRibbons(
   group: THREE.Group,
   preset: QualityPreset,
   u: GalaControls,
   galaIntro: UniformNode<number>,
   archSpan: UniformNode<number>,
+  lanternMix: UniformNode<number>,
 ) {
   const { time } = u;
   for (const side of [-1, 1]) {
@@ -1260,10 +1293,10 @@ function auspiciousRibbons(
     const path = (h: Expr, spread: Expr) => {
       const s = h.sub(0.5).mul(2); // -1..1 across bay
       const x = s.mul(22.5).mul(archSpan);
-      const arch = cos(s.mul(Math.PI * 0.5)).max(0).pow(1.25).mul(6.8);
+      const arch = cos(s.mul(Math.PI * 0.5)).max(0).pow(1.25).mul(5.4);
       const undul = sin(h.mul(10.5).add(time.mul(side > 0 ? 0.42 : -0.36)).add(side)).mul(1.25);
       const y = float(WATER_Y + 3.2).add(arch).add(undul).add(side > 0 ? 1.0 : -0.45);
-      const z = float(-19.5).add(sin(s.mul(Math.PI)).mul(3.4 * side)).add(cos(h.mul(7.0).sub(time.mul(0.32))).mul(1.6));
+      const z = float(-21.0).add(sin(s.mul(Math.PI)).mul(3.4 * side)).add(cos(h.mul(7.0).sub(time.mul(0.32))).mul(1.6));
       const twist = sin(h.mul(14).add(time.mul(0.6))).mul(0.55);
       return vec3(x, y.add(spread.mul(cos(twist))), z.add(spread.mul(sin(twist))));
     };
@@ -1282,11 +1315,13 @@ function auspiciousRibbons(
     const flash = pow(pulse(s.mul(0.45).add(f.mul(2))), 10);
 
     const silk = new THREE.MeshBasicNodeMaterial({ ...ADDITIVE, side: THREE.DoubleSide, forceSinglePass: true });
-    silk.positionNode = path(h, w.mul(0.36).mul(pow(sin(h.mul(Math.PI)).max(0), 0.55)));
+    const bandPos = path(h, w.mul(0.36).mul(pow(sin(h.mul(Math.PI)).max(0), 0.55)));
+    silk.positionNode = bandPos;
     silk.colorNode = mix(tint, u.star, flash.mul(0.42))
       .mul(threads.mul(0.18).add(seam.mul(0.85)).add(exp(abs(f).mul(-9)).mul(0.44)).add(0.07))
       .mul(flash.mul(0.52).add(0.68).add(u.energy.mul(0.32)));
-    silk.opacityNode = reveal(h).mul(smoothstep(0.92, 1.0, abs(w)).oneMinus()).mul(side > 0 ? 0.58 : 0.40);
+    silk.opacityNode = reveal(h).mul(varying(formationClearance(bandPos, lanternMix)))
+      .mul(smoothstep(0.92, 1.0, abs(w)).oneMinus()).mul(side > 0 ? 0.46 : 0.34);
 
     const band = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 256, 1), silk);
     band.name = side > 0 ? 'Auspicious Gold Silk Ribbon' : 'Auspicious Crimson Silk Ribbon';
@@ -1298,14 +1333,15 @@ function auspiciousRibbons(
     const lift = fract(seed.x.add(time.mul(seed.y.mul(0.012).add(0.015)).mul(side)));
     const ph = seed.y.mul(410).add(time);
     const off = vec3(sin(ph), cos(ph), sin(seed.x.mul(271))).mul(pow(seed.y, 2.6).mul(0.48).add(0.08));
+    const sparkPos = path(lift, float(0)).add(off);
     const dust = tint
       .mul(pow(pulse(ph.mul(2.0)), 8).mul(0.82).add(0.08))
-      .mul(reveal(lift))
+      .mul(reveal(lift)).mul(formationClearance(sparkPos, lanternMix))
       .mul(3600 / Math.max(1, pCount));
     const ribbonSparks = sprites(
       side > 0 ? 'Gold Ribbon Stardust' : 'Crimson Ribbon Stardust',
       pCount,
-      path(lift, float(0)).add(off),
+      sparkPos,
       seed.z.mul(0.085).add(0.055),
       dust,
       starlight(float(0.35)),
@@ -1418,7 +1454,10 @@ function starfallMirrorLake(
 }
 
 // Rising Bokeh Kongming Sky Lanterns (万千霄灯 — Optical Depth-of-Field Bokeh!)
-function kongmingSkyLanterns(group: THREE.Group, preset: QualityPreset, u: GalaControls, lanternSurge: UniformNode<number>) {
+function kongmingSkyLanterns(
+  group: THREE.Group, preset: QualityPreset, u: GalaControls,
+  lanternSurge: UniformNode<number>, lanternMix: UniformNode<number>,
+) {
   // 1. Hero rising rice-paper Kongming lanterns across near/mid/far depth strata
   const count = { low: 120, medium: 165, high: 215, ultra: 265 }[preset.id];
   const s = seeds(count);
@@ -1467,7 +1506,7 @@ function kongmingSkyLanterns(group: THREE.Group, preset: QualityPreset, u: GalaC
     count,
     lPos,
     scale,
-    vec3(lifeFade.mul(flicker).div(nearBokeh.mul(0.85).add(1))),
+    vec3(lifeFade.mul(flicker).mul(formationClearance(lPos, lanternMix)).div(nearBokeh.mul(0.85).add(1))),
     shade,
   );
   lanterns.material.rotationNode = sin(u.time.mul(1.05).add(s.x.mul(23))).mul(0.11);
@@ -1484,11 +1523,12 @@ function kongmingSkyLanterns(group: THREE.Group, preset: QualityPreset, u: GalaC
   const fz = fs.w.mul(-18).sub(30);
   const fFade = smoothstep(0.0, 0.14, fCycle).mul(smoothstep(0.76, 1.0, fCycle).oneMinus());
   const fTwinkle = pulse(u.time.mul(3.8).add(fs.x.mul(91))).mul(0.28).add(0.72).add(lanternSurge.mul(0.35));
-  const fCol = mix(AMBER, CHAMPAGNE, fs.z).mul(fFade).mul(fTwinkle).mul(1.3);
+  const farPos = vec3(fx, fy, fz);
+  const fCol = mix(AMBER, CHAMPAGNE, fs.z).mul(fFade).mul(fTwinkle).mul(formationClearance(farPos, lanternMix));
   const farLanterns = sprites(
     'Distant Sea of Lanterns',
     farCount,
-    vec3(fx, fy, fz),
+    farPos,
     fs.z.mul(0.18).add(0.16).mul(fFade),
     fCol,
     starlight(),
@@ -1606,14 +1646,13 @@ function shockRings(group: THREE.Group, u: GalaControls) {
 // ---------------------------------------------------------------------------
 // Layer 6: Ornate 3D Golden Palace Lantern Centerpiece & Drone Show (星穹宫灯 / 2027 / 祝福 / HNY)
 // ---------------------------------------------------------------------------
-function palaceLanternDrones(group: THREE.Group, preset: QualityPreset, u: GalaControls) {
+function palaceLanternDrones(group: THREE.Group, preset: QualityPreset, u: GalaControls, lanternMix: UniformNode<number>) {
   const count = { low: 3200, medium: 4000, high: 4800, ultra: 5600 }[preset.id];
   const seed = seeds(count);
   const start = stream(count);
   const end = stream(count);
   const progress = uniform(1);
   const waveStart = uniform(-10);
-  const lanternMix = uniform(1);
 
   const blend = smoothstep(0, 1, progress);
   const base = mix(start.node.xyz, end.node.xyz, blend);
@@ -1627,29 +1666,36 @@ function palaceLanternDrones(group: THREE.Group, preset: QualityPreset, u: GalaC
     base.y,
     base.x.mul(sin(rotY)).add(base.z.mul(cos(rotY))),
   );
+  const drop = smoothstep(1.85, 4.25, base.y.negate()).mul(lanternMix);
+  const sway = sin(u.time.mul(1.65).add(base.y.mul(0.7))).mul(drop).mul(0.23);
   const pos = rotBase
     .add(vec3(cos(phase), sin(phase), cos(phase.mul(2))).mul(arc.mul(1.35).add(0.018)))
-    .add(vec3(0, hover.add(5.35), -15.2));
+    .add(vec3(sway, hover.add(FORMATION_Y), FORMATION_Z));
 
   const waveAge = u.time.sub(waveStart);
   const waveX = fract(waveAge.mul(0.42)).mul(24).sub(12);
   const waveActive = smoothstep(2.0, 2.6, waveAge).oneMinus().max(0.22);
   const sweep = gaussian(base.x.sub(waveX).mul(0.52)).mul(waveActive);
 
-  // The fourth component separates the silk panels from the gold ribs and text.
-  const innerSilk = mix(start.node.w, end.node.w, blend).oneMinus().mul(lanternMix);
-  const gradCol = mix(GOLD, CHAMPAGNE, clamp(base.y.mul(0.18).add(0.58)));
-  const silkCol = mix(vec3(0.92, 0.038, 0.006), vec3(1, 0.21, 0.024), pulse(base.y.mul(4).add(phase.mul(0.3))));
-  const bodyCol = mix(gradCol, silkCol, innerSilk);
+  // Reuse the morph channel for lacquered silk (0), gilding/text (1) and flame (2).
+  const material = mix(start.node.w, end.node.w, blend);
+  const silk = material.oneMinus().max(0).mul(lanternMix);
+  const wick = material.sub(1).max(0).mul(lanternMix);
+  const flicker = pulse(u.time.mul(5.2).add(base.y.mul(2))).mul(0.25).add(0.85);
+  const gilding = mix(GOLD, CHAMPAGNE, clamp(base.y.mul(0.14).add(0.38)));
+  const ember = gaussian(base.y.sub(0.3).mul(0.95)).mul(flicker);
+  const vermilion = mix(vec3(0.82, 0.012, 0.004), vec3(1.0, 0.065, 0.008), ember);
+  const bodyCol = mix(mix(gilding, vermilion, silk), mix(AMBER, CHAMPAGNE, seed.y), wick);
   const twinkle = pow(pulse(phase.mul(2.4).add(seed.y.mul(58))), 10);
-  const glow = mix(bodyCol, vec3(1.0, 0.96, 0.80), sweep.mul(0.33).mul(innerSilk.oneMinus()))
-    .mul(twinkle.mul(0.65).add(1.12).add(sweep.mul(0.64)).add(u.beat.mul(0.58)).add(u.energy.mul(0.38)));
+  const glow = mix(bodyCol, vec3(1.0, 0.96, 0.80), sweep.mul(0.33).mul(silk.oneMinus()))
+    .mul(twinkle.mul(0.55).add(1.12).add(sweep.mul(0.56)).add(u.beat.mul(0.46)).add(u.energy.mul(0.32)))
+    .mul(mix(float(1), flicker, wick));
 
   const droneSprites = sprites(
     'Celestial Palace Lantern Drones',
     count,
     pos,
-    float(0.136).add(sweep.mul(0.026)).add(u.bass.mul(0.025)),
+    mix(float(0.158), float(0.136), lanternMix).add(silk.mul(0.054)).add(wick.mul(0.028)).add(sweep.mul(0.026)).add(u.bass.mul(0.025)),
     glow,
     starlight(float(0.55)),
   );
@@ -1717,50 +1763,44 @@ function palaceLanternDrones(group: THREE.Group, preset: QualityPreset, u: GalaC
   }
 
   function sampleOrnatePalaceLantern() {
+    const ribs = 8;
+    const place = (index: number, r: number, y: number, angle: number, role: 0 | 1 | 2) => {
+      end.buffer.setXYZW(index, r * Math.cos(angle), y, r * Math.sin(angle) * 0.84, role);
+    };
     for (let i = 0; i < count; i++) {
       const f = i / count;
       const a = Math.random() * TAU;
+      const t = Math.random();
+      const corner = (i % ribs) * TAU / ribs;
 
-      if (f < 0.24) {
-        const rib = Math.floor(i / 3) % 6;
-        const t = Math.random();
-        const cornerA = (rib * TAU) / 6;
-        const nextA = ((rib + 1) * TAU) / 6;
-        const onRib = i % 3 !== 0;
-        const ang = onRib ? cornerA : cornerA + Math.random() * (nextA - cornerA);
-        const rBase = t * 3.15;
-        const cornerFlare = onRib ? 1.18 : 0.94 + 0.22 * Math.abs(Math.cos(((ang - cornerA) / (TAU / 6) - 0.5) * Math.PI));
-        const r = rBase * cornerFlare;
-        const curlUp = Math.pow(Math.max(0, t - 0.62) / 0.38, 2.0) * 0.72;
-        const y = 3.65 - Math.pow(t, 0.85) * 1.65 + curlUp;
-        end.buffer.setXYZW(i, r * Math.cos(ang), y, r * Math.sin(ang) * 0.72, 1);
-      } else if (f < 0.60) {
-        const v = Math.random();
-        const y = -1.15 + v * 3.15;
-        const bulge = Math.sin(v * Math.PI) * 0.88;
-        const rProfile = 1.48 + bulge + (v > 0.75 ? (v - 0.75) * 2.1 : 0);
-        const rib = Math.floor(i / 3) % 6;
-        const isEdge = i % 3 === 0;
-        const ang = isEdge ? (rib * TAU) / 6 : Math.floor(Math.random() * 6) * (TAU / 6) + Math.random() * (TAU / 6);
-        const lattice = isEdge ? 1.0 : 0.96 + 0.05 * Math.sin(v * 24 + ang * 6);
-        end.buffer.setXYZW(i, rProfile * lattice * Math.cos(ang), y, rProfile * lattice * Math.sin(ang) * 0.72, isEdge ? 1 : 0);
-      } else if (f < 0.72) {
-        const tier = i % 3;
-        const y = tier === 0 ? 1.98 : tier === 1 ? -1.18 : -1.78;
-        const r = tier === 0 ? 2.65 : tier === 1 ? 1.62 : 1.18;
-        end.buffer.setXYZW(i, r * Math.cos(a), y + (Math.random() - 0.5) * 0.14, r * Math.sin(a) * 0.72, 1);
+      if (f < 0.18) {
+        // Eight swept ridges meet a scalloped, upturned eave.
+        const rim = f > 0.12;
+        const radius = rim ? 1 : t;
+        const curl = Math.max(0, (radius - 0.62) / 0.38) ** 2;
+        const tip = rim ? (1 + Math.cos(a * ribs)) * 0.5 : 1;
+        place(i, radius * (2.84 + 0.72 * tip), 3.58 - 1.62 * radius + curl * (0.14 + 0.55 * tip), rim ? a : corner, 1);
+      } else if (f < 0.63) {
+        const rib = f < 0.28;
+        const radius = 1.68 + 0.24 * t + 0.72 * Math.sin(t * Math.PI);
+        const pleat = 0.95 + 0.025 * Math.cos(a * ribs * 2);
+        place(i, radius * (rib ? 1 : pleat), -1.23 + t * 3.26, rib ? corner : a, rib ? 1 : 0);
+      } else if (f < 0.76) {
+        // Narrow twin collars and a tapered lotus seat.
+        const tier = i % 4;
+        const y = tier === 0 ? 2.04 : tier === 1 ? -1.24 : tier === 2 ? -1.46 : -1.76;
+        const r = tier === 0 ? 2.24 : tier === 1 ? 1.82 : tier === 2 ? 1.55 : 1.12;
+        place(i, r, y + (t - 0.5) * 0.055, a, tier === 2 ? 0 : 1);
       } else if (f < 0.82) {
-        const t = Math.random() * TAU;
-        const petalR = (0.65 + 0.45 * Math.abs(Math.sin(t * 3))) * (0.4 + 0.6 * Math.sqrt(Math.random()));
-        end.buffer.setXYZW(i, petalR * Math.cos(t), 0.42 + petalR * Math.sin(t) * 1.15, (Math.random() - 0.5) * 0.45, 1);
-      } else if (f < 0.92) {
-        const drop = Math.random();
-        const spread = 0.08 + drop * 0.24;
-        end.buffer.setXYZW(i, spread * Math.cos(a), -1.85 - drop * 2.35, spread * Math.sin(a) * 0.72, 1);
+        const radius = Math.sin(Math.PI * t) * (0.68 - 0.42 * t) * Math.sqrt(Math.random());
+        place(i, radius, -0.62 + t * 2.05, a, 2);
+      } else if (f < 0.94) {
+        // A gold knot above separate silk strands with gilt tips.
+        if (f < 0.85) place(i, 0.24 * Math.sin(t * Math.PI), -1.76 - t * 0.56, a, 1);
+        else place(i, 0.10 + t * 0.35, -2.32 - t * (1.94 + 0.18 * Math.cos(corner * 3)), corner, t > 0.9 || i % 4 === 0 ? 1 : 0);
       } else {
-        const h = Math.random();
-        const r = (1 - h) * 0.42 * (1 + 0.35 * Math.sin(h * Math.PI * 3));
-        end.buffer.setXYZW(i, r * Math.cos(a), 3.62 + h * 1.15, r * Math.sin(a) * 0.72, 1);
+        const r = (1 - t) * 0.42 * (1 + 0.35 * Math.sin(t * Math.PI * 3));
+        place(i, r, 3.58 + t * 1.15, a, 1);
       }
     }
   }
@@ -1791,6 +1831,7 @@ function palaceLanternDrones(group: THREE.Group, preset: QualityPreset, u: GalaC
   return {
     opening() {
       autoCycleTimer = 0;
+      lanternMix.value = 1;
       return select(0, true);
     },
     next() {
@@ -1864,16 +1905,17 @@ export function createNewYearGala(
   const lanternSurge = uniform(0);
   const galaIntro = uniform(1);
   const archSpan = uniform(1);
+  const lanternMix = uniform(1);
 
   // Build 100% unified Starfall particle-painted Oriental Lantern Rite world!
   lanternNightSky(group, preset, u);
   starfallMirrorLake(group, preset, u, lanternSurge, archSpan);
   particleLanternRealm(group, preset, u, galaIntro, archSpan);
-  auspiciousRibbons(group, preset, u, galaIntro, archSpan);
-  kongmingSkyLanterns(group, preset, u, lanternSurge);
+  auspiciousRibbons(group, preset, u, galaIntro, archSpan, lanternMix);
+  kongmingSkyLanterns(group, preset, u, lanternSurge, lanternMix);
   const smoke = pyroSmoke(group, preset, u);
   const rings = shockRings(group, u);
-  const drones = palaceLanternDrones(group, preset, u);
+  const drones = palaceLanternDrones(group, preset, u, lanternMix);
 
   // Analytical Velocity-Aligned Comet Streak Ring Buffer (Zero dot-beading, exact head pivot!)
   const density = { low: 0.68, medium: 0.86, high: 1.0, ultra: 1.22 }[preset.id];
@@ -1945,7 +1987,9 @@ export function createNewYearGala(
   const hotFlash = exp(age.mul(-9.5)).mul(0.52);
   const separation = smoothstep(0.04, 0.82, age);
   const intensity = mix(separation.mul(0.52).add(0.22), float(1), max(isRocket, isCrackle));
-  const finalCol = mix(pigment, vec3(1.0, 0.96, 0.88), hotFlash).mul(fade).mul(glitter).mul(intensity);
+  const clearance = formationClearance(pos, lanternMix);
+  const contrast = mix(mix(float(0.16), float(0.64), lanternMix), float(1), clearance);
+  const finalCol = mix(pigment, vec3(1.0, 0.96, 0.88), hotFlash).mul(fade).mul(glitter).mul(intensity).mul(contrast);
 
   const vSeed = varying(seed);
   const vKamuro = varying(isKamuro);
@@ -2058,7 +2102,7 @@ export function createNewYearGala(
 
     const flashCol = isKamuro || isWillow || isCracklePalm ? GOLD_COL : cA;
     u.uNyFlashPos[flashSlot].value.set(x, y, z);
-    u.uNyFlashColor[flashSlot].value.copy(flashCol).multiplyScalar(1.65 * power);
+    u.uNyFlashColor[flashSlot].value.copy(flashCol).multiplyScalar(1.32 * power);
     flashSlot = (flashSlot + 1) % u.uNyFlashPos.length;
     u.flash.value = Math.max(u.flash.value, Math.min(0.55, 0.34 * power));
     u.shock.value = Math.max(u.shock.value, Math.min(0.48, 0.28 * power));
@@ -2266,7 +2310,9 @@ export function createNewYearGala(
     power = 1.0,
     primary?: THREE.Color,
     secondary?: THREE.Color,
+    delay = 0,
   ) {
+    const liftOff = u.time.value + delay;
     const x = THREE.MathUtils.clamp(rawX, -28, 28);
     const y = THREE.MathUtils.clamp(rawY, 1.2, 12.2);
     const z = THREE.MathUtils.clamp(rawZ, -24, -10);
@@ -2283,7 +2329,7 @@ export function createNewYearGala(
     const vy = (y - oy + 0.5 * gravV * duration * duration) * factor;
     const vz = (z - oz) * factor;
 
-    emitSpark(ox, oy, oz, u.time.value, vx, vy, vz, duration, IVORY_COL, GOLD_COL, 3.2, 0.15, 0.34, dragV, gravV, 3);
+    emitSpark(ox, oy, oz, liftOff, vx, vy, vz, duration, IVORY_COL, GOLD_COL, 3.2, 0.15, 0.34, dragV, gravV, 3);
     const tailEmbers = Math.round(28 * density);
     for (let i = 0; i < tailEmbers; i++) {
       const f = i / tailEmbers;
@@ -2293,7 +2339,7 @@ export function createNewYearGala(
         ox + vx * dE,
         oy + vy * dE - 0.5 * gravV * tE * tE,
         oz + vz * dE,
-        u.time.value + tE,
+        liftOff + tE,
         (Math.random() - 0.5) * 0.72,
         (Math.random() - 0.5) * 0.72,
         (Math.random() - 0.5) * 0.48,
@@ -2316,7 +2362,7 @@ export function createNewYearGala(
       y,
       z,
       kind,
-      at: u.time.value + duration,
+      at: liftOff + duration,
       power,
       primary: primary ?? pA,
       secondary: secondary ?? pB,
@@ -2334,25 +2380,22 @@ export function createNewYearGala(
   function fireSalvoWave() {
     const span = choreoSpan();
     const phase = salvoStep++ % 4;
+    // Raise the wings on narrow screens so even the widest blessing has room.
+    const lift = 3.0 * portraitWeight();
     if (phase === 0) {
-      launch(-12.8 * span, 8.2, -16.2, 'kamuro', true, 1.18, GOLD_COL, KAMURO_END);
-      launch(12.8 * span, 8.2, -16.2, 'kamuro', false, 1.18, GOLD_COL, KAMURO_END);
-      launch(-7.2 * span, 5.2, -17.8, 'double-pistil', false, 1.04, ORIENTAL_JEWELS[0], GOLD_COL);
-      launch(7.2 * span, 5.2, -17.8, 'double-pistil', false, 1.04, ORIENTAL_JEWELS[1], IVORY_COL);
+      launch(-13.4 * span, 8.4 + lift, -16.2, 'kamuro', true, 1.08, GOLD_COL, KAMURO_END);
+      launch(13.4 * span, 7.2 + lift, -17.8, 'double-pistil', false, 0.88, ORIENTAL_JEWELS[0], GOLD_COL, 0.32);
     } else if (phase === 1) {
-      launch(-15.2 * span, 6.2, -15.5, 'crackle-palm', true, 1.04);
-      launch(-8.4 * span, 9.2, -17.5, 'double-pistil', false, 1.08, ORIENTAL_JEWELS[0], ORIENTAL_JEWELS[3]);
-      launch(8.4 * span, 9.2, -17.5, 'double-pistil', false, 1.08, ORIENTAL_JEWELS[1], GOLD_COL);
-      launch(15.2 * span, 6.2, -15.5, 'crackle-palm', false, 1.04);
+      launch(14.2 * span, 8.8 + lift, -15.5, 'willow', true, 1.06);
+      launch(-12.6 * span, 5.2 + lift, -18.5, 'crackle-palm', false, 0.78, GOLD_COL, IVORY_COL, 0.38);
     } else if (phase === 2) {
-      launch(-11.4 * span, 8.6, -16.5, 'crossette', true, 1.06, ORIENTAL_JEWELS[3], IVORY_COL);
-      launch(0, 10.6, -18.5, 'willow', false, 1.12, IVORY_COL, KAMURO_END);
-      launch(11.4 * span, 8.6, -16.5, 'crossette', false, 1.06, ORIENTAL_JEWELS[1], GOLD_COL);
+      launch(-12.4 * span, 8.6 + lift, -16.5, 'crossette', true, 0.94, ORIENTAL_JEWELS[3], IVORY_COL);
+      launch(12.4 * span, 8.6 + lift, -16.5, 'crossette', false, 0.94, ORIENTAL_JEWELS[1], GOLD_COL);
     } else {
-      launch(-13.8 * span, 8.4, -15.8, 'kamuro', true, 1.22, GOLD_COL, KAMURO_END);
-      launch(13.8 * span, 8.4, -15.8, 'kamuro', false, 1.22, GOLD_COL, KAMURO_END);
-      launch(-6.8 * span, 9.6, -17.2, 'star', false, 1.05, IVORY_COL, GOLD_COL);
-      launch(6.8 * span, 9.6, -17.2, 'heart', false, 1.08, ORIENTAL_JEWELS[0], ORIENTAL_JEWELS[3]);
+      launch(-14.2 * span, 8.4 + lift, -15.8, 'kamuro', true, 1.12, GOLD_COL, KAMURO_END);
+      launch(14.2 * span, 8.4 + lift, -15.8, 'kamuro', false, 1.12, GOLD_COL, KAMURO_END);
+      launch(-10.6 * span, 9.6 + lift, -17.2, 'star', false, 0.76, IVORY_COL, GOLD_COL, 0.48);
+      launch(10.6 * span, 9.6 + lift, -17.2, 'heart', false, 0.80, ORIENTAL_JEWELS[0], ORIENTAL_JEWELS[3], 0.48);
     }
   }
 
@@ -2384,11 +2427,9 @@ export function createNewYearGala(
     archSpan.value = 0.62 + 0.38 * THREE.MathUtils.smoothstep(u.wideSpan.value, 0.45, 0.96);
 
     const lift = 3.8 * portraitWeight();
-    burst(-11.8 * span, 7.6 + lift, -16.2, 'kamuro', t - 0.65, 1.16, GOLD_COL, KAMURO_END);
-    burst(11.8 * span, 7.8 + lift, -16.2, 'double-pistil', t - 0.42, 1.14, ORIENTAL_JEWELS[0], GOLD_COL);
-    burst(-15.6 * span, 4.6, -17.2, 'double-pistil', t - 0.34, 0.96, ORIENTAL_JEWELS[3], IVORY_COL);
-    burst(14.6 * span, 4.2, -16.8, 'double-pistil', t - 0.38, 0.94, ORIENTAL_JEWELS[1], IVORY_COL);
-    burst(7.6 * span, 4.8 + lift, -17.4, 'willow', t - 0.72, 0.95, IVORY_COL, KAMURO_END);
+    burst(-12.4 * span, 7.6 + lift, -16.2, 'kamuro', t - 0.72, 1.04, GOLD_COL, KAMURO_END);
+    burst(12.8 * span, 8.2 + lift, -17.8, 'willow', t - 0.44, 0.94, IVORY_COL, KAMURO_END);
+    burst(15.2 * span, 3.6, -16.8, 'double-pistil', t - 0.24, 0.67, ORIENTAL_JEWELS[0], GOLD_COL);
     uploadSparks();
 
     nextEvent = t + 1.55;
@@ -2439,23 +2480,23 @@ export function createNewYearGala(
         } else if (!showEnd) {
           const step = ambientBeat++;
           if (step % 5 === 0) {
-            const xOff = (9.6 + Math.random() * 5.2) * span;
-            const yOff = 5.4 + Math.random() * 3.8;
+            const xOff = (11.6 + Math.random() * 2.8) * span;
+            const yOff = 6.4 + Math.random() * 2.4 + 3.2 * portraitWeight();
             const kind: HanabiPattern = step % 10 === 0 ? 'kamuro' : 'double-pistil';
-            launch(-xOff, yOff, -15.5 - Math.random() * 3.0, kind, true, 1.12);
-            launch(xOff, yOff + 0.35, -15.5 - Math.random() * 3.0, kind, false, 1.12);
+            launch(-xOff, yOff, -15.5 - Math.random() * 3.0, kind, true, 1.04);
+            launch(xOff, yOff - 1.35, -18.2, 'brocade', false, 0.82, u.primary.value.clone(), GOLD_COL, 0.24);
             nextEvent = t + 1.65 + Math.random() * 0.65;
           } else {
             const side = step % 2 === 0 ? -1 : 1;
             launch(
-              side * (7.8 + Math.random() * 8.6) * span,
-              4.6 + Math.random() * 4.8,
+              side * (10.6 + Math.random() * 5.2) * span,
+              4.6 + Math.random() * 4.8 + 2.8 * portraitWeight(),
               -14.5 - Math.random() * 4.5,
               HANABI_PATTERNS[step % HANABI_PATTERNS.length],
               true,
-              0.92 + Math.random() * 0.22,
+              0.78 + Math.random() * 0.28,
             );
-            nextEvent = t + 0.95 + Math.random() * 0.7;
+            nextEvent = t + 1.18 + Math.random() * 0.84;
           }
         }
       }
