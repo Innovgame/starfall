@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import {
   abs, atan, cameraPosition, clamp, cos, dot, exp, float, fract, instancedBufferAttribute,
   length, max, min, mix, modelViewMatrix, mx_fractal_noise_float, positionWorld,
-  pow, sin, smoothstep, sqrt, uniform, uv, varying, vec2, vec3, vec4,
+  pow, select, sin, smoothstep, sqrt, uniform, uv, varying, vec2, vec3, vec4,
   type ShaderNodeObject,
 } from 'three/tsl';
 import type { SoundEngineAPI } from '../../contracts';
@@ -1210,7 +1210,8 @@ export function createPerseidMeteorShower(
   const wakeMask = smoothstep(0.65, 0.76, bSeed.x);
   const lag = pow(bSeed.w, 3).mul(wakeMask.mul(0.30).add(0.13));
   const sparkAge = elapsed.sub(lag).max(0);
-  const flightTime = sparkAge.div(sparkAge.mul(0.86).add(1));
+  const dragFactor = sparkAge.mul(0.86).add(1);
+  const flightTime = sparkAge.div(dragFactor);
   const elevation = bSeed.z.mul(2).sub(1);
   const radius = sqrt(elevation.mul(elevation).oneMinus().max(0));
   const angle = bSeed.x.mul(TAU * 4);
@@ -1235,8 +1236,14 @@ export function createPerseidMeteorShower(
     sparkTint.mul(burn).mul(spread.mul(1.32).add(0.42)),
     starlight(float(0.68)),
   );
-  const projected = modelViewMatrix.mul(vec4(debris, 0)).xy;
-  bolideSparks.material.rotationNode = atan(projected.y, projected.x.add(0.00001));
+  // d(t / (1 + k*t))/dt = 1 / (1 + k*t)^2. Include the fall and perspective motion.
+  const velocity = debris.div(dragFactor.mul(dragFactor)).sub(vec3(0, sparkAge.mul(1.44), 0));
+  const viewPos = modelViewMatrix.mul(vec4(burst, 1));
+  const viewVel = modelViewMatrix.mul(vec4(velocity, 0));
+  const depth = viewPos.z.negate().max(1);
+  const projected = viewVel.xy.add(viewPos.xy.mul(viewVel.z.div(depth)));
+  const direction = select(dot(projected, projected).lessThan(1e-10), vec2(1, 0), projected);
+  bolideSparks.material.rotationNode = atan(direction.y, direction.x);
   bolideSparks.renderOrder = 7;
   group.add(bolideSparks);
 

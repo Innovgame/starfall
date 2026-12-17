@@ -1890,6 +1890,7 @@ interface PendingShell {
   z: number;
   kind: HanabiPattern;
   at: number;
+  audible: boolean;
   power: number;
   primary: THREE.Color;
   secondary: THREE.Color;
@@ -2299,6 +2300,7 @@ export function createNewYearGala(
     uploadSparks();
   }
 
+  const scheduled: PendingShell[] = [];
   const pending: PendingShell[] = [];
 
   function launch(
@@ -2312,11 +2314,21 @@ export function createNewYearGala(
     secondary?: THREE.Color,
     delay = 0,
   ) {
-    const liftOff = u.time.value + delay;
-    const x = THREE.MathUtils.clamp(rawX, -28, 28);
-    const y = THREE.MathUtils.clamp(rawY, 1.2, 12.2);
-    const z = THREE.MathUtils.clamp(rawZ, -24, -10);
+    const [pA, pB] = pickOrientalPair(sequence++);
+    const shell = {
+      x: THREE.MathUtils.clamp(rawX, -28, 28),
+      y: THREE.MathUtils.clamp(rawY, 1.2, 12.2),
+      z: THREE.MathUtils.clamp(rawZ, -24, -10),
+      kind, audible, power, at: u.time.value + delay,
+      primary: primary ?? pA,
+      secondary: secondary ?? pB,
+    };
+    if (delay > 0) scheduled.push(shell);
+    else ignite(shell);
+  }
 
+  function ignite(shell: PendingShell) {
+    const { x, y, z, at: liftOff } = shell;
     const ox = x * 0.72 + (x < 0 ? -1.4 : 1.4);
     const oy = WATER_Y + 0.6;
     const oz = z - 4.2;
@@ -2356,18 +2368,9 @@ export function createNewYearGala(
     }
     uploadSparks();
 
-    const [pA, pB] = pickOrientalPair(sequence++);
-    pending.push({
-      x,
-      y,
-      z,
-      kind,
-      at: liftOff + duration,
-      power,
-      primary: primary ?? pA,
-      secondary: secondary ?? pB,
-    });
-    if (audible) sound.playFireworkLaunch();
+    shell.at = liftOff + duration;
+    pending.push(shell);
+    if (shell.audible) sound.playFireworkLaunch();
   }
 
   let nextEvent = 0;
@@ -2400,6 +2403,7 @@ export function createNewYearGala(
   }
 
   function stopShow() {
+    scheduled.length = 0;
     if (showEnd) {
       showEnd = 0;
       onState?.(false);
@@ -2447,6 +2451,7 @@ export function createNewYearGala(
       const already = !!showEnd;
       const t = u.time.value;
       showEnd = t + 14.5;
+      scheduled.length = 0;
       salvoStep = 0;
       fireSalvoWave();
       nextEvent = t + 1.65;
@@ -2472,6 +2477,8 @@ export function createNewYearGala(
       for (const color of u.uNyFlashColor) color.value.multiplyScalar(flashDecay);
 
       if (showEnd && t >= showEnd) stopShow();
+      // Each wave's delayed launches precede the next wave, in cue order.
+      while (scheduled.length && scheduled[0].at <= t) ignite(scheduled.shift()!);
 
       if (t >= nextEvent) {
         if (showEnd && showEnd - t > 1.4) {

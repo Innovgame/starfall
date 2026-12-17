@@ -216,10 +216,14 @@ export class WebGPUExperience implements ExperienceAPI {
   }
 
   private span() {
-    if (this.scene === 'snow' || this.scene === 'meteor') return clamp(innerWidth / Math.max(innerHeight, 1) / 1.63, .46, 2.65);
-    if (this.effective === 'liauto-dual') return 1.68;
-    if (this.effective === 'ultrawide') return 1.42;
-    return this.scene === 'newyear' ? clamp(innerWidth / Math.max(1, innerHeight) / 1.48, .52, 1) : 1;
+    const aspect = innerWidth / Math.max(1, innerHeight);
+    if (this.scene === 'snow' || this.scene === 'meteor') return clamp(aspect / 1.63, .46, 2.65);
+    const span = this.effective === 'liauto-dual' ? 1.68 : this.effective === 'ultrawide' ? 1.42 : 1;
+    // A forced wide layout can have less horizontal room than its nominal span.
+    if (this.scene === 'newyear' && (this.effective === 'standard' || this.layout !== 'auto')) {
+      return clamp(aspect / 1.48, .52, span);
+    }
+    return span;
   }
 
   private resize(notify = false) {
