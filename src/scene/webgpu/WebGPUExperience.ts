@@ -9,7 +9,7 @@ import { WebGPUSceneNodes } from './WebGPUSceneNodes';
 
 const { clamp, damp, lerp } = THREE.MathUtils;
 const INTRO_SECONDS = 6.6;
-const HOME = new THREE.Spherical(20.8, 1.46, .25);
+const HOME = new THREE.Spherical(22.4, 1.46, .25);
 const HARBOR = new THREE.Spherical(22.8, 1.46, 0);
 const framing = {
   newyear: HARBOR, christmas: HOME,
@@ -45,6 +45,8 @@ export class WebGPUExperience implements ExperienceAPI {
   private quality: QualityLevel;
   private scene: SceneId;
   private levels = { meteor: 0, snow: 0 };
+  private newyearStep = 0;
+  private bladeOpen = false;
   private showUntil = 0;
   private mode: SceneMode = 'tree';
   private layout: DisplayLayoutMode = 'auto';
@@ -125,15 +127,22 @@ export class WebGPUExperience implements ExperienceAPI {
       this.introElapsed = Math.min(INTRO_SECONDS, this.introElapsed + dt);
       const t = this.introElapsed / INTRO_SECONDS;
       const progress = t < .15 ? t * .14 / .15 : 1 - .86 * ((1 - t) / .85) ** 2.35;
-      if (u.intro.value < .8 && progress >= .8) {
+      if (this.scene === 'christmas' && u.intro.value < .8 && progress >= .8) {
         u.shock.value = .72;
         u.flash.value = .32;
       }
       u.intro.value = progress;
-      if (this.introElapsed === INTRO_SECONDS) this.callbacks.onIntroComplete?.();
+      if (this.introElapsed === INTRO_SECONDS && this.scene === 'christmas') {
+        this.callbacks.onIntroComplete?.();
+      }
     }
     const dual = this.effective === 'liauto-dual';
-    const nextOffset = dual && this.scene === 'christmas' && this.mode === 'tree' ? .215 : 0;
+    const nextOffset =
+      dual && this.scene === 'christmas' && this.mode === 'tree'
+        ? 0.215
+        : this.bladeOpen && innerWidth >= 768 && !dual
+          ? -Math.min(180, innerWidth * 0.125) / Math.max(1, innerWidth)
+          : 0;
     u.wideSpan.value = damp(u.wideSpan.value, this.span(), 3.6, dt);
     // Keep the tree and medallions inside the usable height of the film gate.
     const aspect = this.camera.aspect;
@@ -156,7 +165,7 @@ export class WebGPUExperience implements ExperienceAPI {
     const t = this.nodes.u.time.value;
     const show = this.isFireworksActive();
     const free = !this.pointers.size && !this.isPhotoFocused();
-    let height = show ? 1.45 : this.mode === 'nebula' ? .1 : .35;
+    let height = show ? 1.45 : this.mode === 'nebula' ? .1 : .51;
     if (this.scene === 'newyear') {
       // Keep the skyline in view and the camera above the waterline.
       height = 1.4;
@@ -180,7 +189,7 @@ export class WebGPUExperience implements ExperienceAPI {
     } else if (free && !show && this.introElapsed < INTRO_SECONDS) {
       const crane = 1 - (1 - this.introElapsed / INTRO_SECONDS) ** 3;
       target.set(lerp(14.5, HOME.radius, crane), lerp(1.74, HOME.phi, crane), HOME.theta - 1.35 * (1 - crane));
-      height = lerp(-2.2, .35, crane);
+      height = lerp(-2.2, .51, crane);
     } else if (free && this.cinema) {
       target.theta += dt * .16;
       target.phi = damp(target.phi, 1.42 + .16 * Math.sin(t * .22), 1.2, dt);
@@ -343,14 +352,19 @@ export class WebGPUExperience implements ExperienceAPI {
     if (mode === 'tree') {
       this.nodes.gallery.unfocus();
       if (this.target.radius > 26) this.target.radius = HOME.radius;
-    } else if (this.target.radius < 18) this.target.radius = 22;
+    } else {
+      // Choose the opening angle once so subsequent drags can still explore the disk edge-on.
+      if (u.morph.value < .05) u.diskAngle.value = -.42 - this.orbit.theta;
+      if (this.target.radius < 18) this.target.radius = 22;
+    }
     this.sound.playModeTransition(mode === 'nebula');
     this.callbacks.onModeChange?.(mode);
   }
   toggleMode() {
     if (this.scene === 'newyear') {
       const label = this.nodes.gala.nextFormation();
-      this.callbacks.onStatus?.('无人机灯光秀 · ' + label);
+      this.newyearStep = (this.newyearStep + 1) % 4;
+      this.callbacks.onStatus?.('无人机星光矩阵：' + label);
       this.sound.playModeTransition(true);
     } else if (this.scene === 'meteor' || this.scene === 'snow') {
       const level = this.levels[this.scene] = (this.levels[this.scene] + 1) % 3;
@@ -360,6 +374,23 @@ export class WebGPUExperience implements ExperienceAPI {
     return this.mode;
   }
   getMode() { return this.mode; }
+  getSceneModeInfo() {
+    if (this.scene === 'newyear') {
+      const step = this.newyearStep;
+      return { label: ['星穹阵', '2027 阵', '祈福灯', '贺岁阵'][step], step, total: 4, active: step > 0 };
+    }
+    if (this.scene === 'snow') {
+      const step = this.levels.snow;
+      return { label: ['微雪', '纷雪', '暴雪'][step], step, total: 3, active: step > 0 };
+    }
+    if (this.scene === 'meteor') {
+      const step = this.levels.meteor;
+      return { label: ['静谧', '爆发', '暴雨'][step], step, total: 3, active: step > 0 };
+    }
+    const isNebula = this.mode === 'nebula';
+    return { label: isNebula ? '星云' : '聚树', step: isNebula ? 1 : 0, total: 2, active: isNebula };
+  }
+  setBladeOpen(open: boolean) { this.bladeOpen = open; }
   setAutoRotate(enabled: boolean) { this.rotate = enabled; }
   isAutoRotate() { return this.rotate; }
   setCinemaMode(enabled: boolean) {

@@ -101,7 +101,11 @@ export class SoundEngine implements SoundEngineAPI {
   }
 
   public nextTrack(): { title: string; subtitle: string } {
-    this.trackIndex = (this.trackIndex + 1) % TRACKS.length;
+    return this.selectTrack((this.trackIndex + 1) % TRACKS.length);
+  }
+
+  public selectTrack(index: number): { title: string; subtitle: string } {
+    this.trackIndex = ((index % TRACKS.length) + TRACKS.length) % TRACKS.length;
     if (this.enabled && this.ctx) {
       this.loopOriginTime = this.ctx.currentTime + 0.08;
       this.lastScheduledBeat = -0.001;
@@ -110,6 +114,14 @@ export class SoundEngine implements SoundEngineAPI {
       }
     }
     return this.getCurrentTrackInfo();
+  }
+
+  public getTrackIndex(): number {
+    return this.trackIndex;
+  }
+
+  public getTracks(): ReadonlyArray<{ id: string; title: string; subtitle: string }> {
+    return TRACKS.map(({ id, title, subtitle }) => ({ id, title, subtitle }));
   }
 
   public getCurrentTrackInfo(): { title: string; subtitle: string } {

@@ -1,0 +1,183 @@
+/* ==========================================================================
+   Starfall · Design Tokens (WebGPU Auto Studio DLS v4.2 — Obsidian Sapphire)
+   Architecture: Layer 1 (Primitive) → Layer 2 (Semantic) → Layer 3 (Component)
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   LAYER 1 · PRIMITIVE TOKENS
+   -------------------------------------------------------------------------- */
+:root {
+  /* Obsidian Sapphire Neutrals */
+  --p-void: #000000;
+  --p-obsidian-950: #090a0d;
+  --p-obsidian-900: #0e1116;
+  --p-obsidian-800: #15171c;
+  --p-quartz-000: #ffffff;
+
+  /* Ink Primitives */
+  --p-ink-light-1: #f6f8fb;
+  --p-ink-light-2: #bec5d1;
+  --p-ink-light-3: #98a2b3;
+  --p-ink-dark-1: #0e1014;
+
+  /* Semantic Status & Resonance Primitives */
+  --p-star-gold: #f6d594;
+  --p-live-mint: #34d399;
+  --p-warm-amber: #f09552;
+  --p-wechat-green: #22c55e;
+  --p-alipay-blue: #38bdf8;
+
+  /* Typography */
+  --font-sans: 'Geist', 'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
+  --font-numeric: 'Geist', 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'Geist Mono', 'PingFang SC', 'SF Mono', ui-monospace, 'Menlo', 'Consolas', 'Microsoft YaHei', monospace;
+  --font-script: 'Great Vibes', 'Noto Serif SC', Georgia, serif;
+  --font-serif-sc: 'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+
+  --text-2xs: 10px;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 13px;
+  --text-md: 14.5px;
+  --text-lg: 20px;
+
+  /* Spacing & Radii */
+  --r-xs: 8px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 18px;
+  --r-xl: 22px;
+  --r-sheet: 24px;
+  --r-pill: 999px;
+
+  /* Optical Blur & Motion */
+  --blur-bar: 28px;
+  --blur-panel: 34px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.32, 0.94, 0.42, 1);
+  --dur-fast: 150ms;
+  --dur-med: 240ms;
+  --dur-slow: 360ms;
+
+  /* Viewport Safe Layout Geometry */
+  --edge-x: 28px;
+  --edge-top: 22px;
+  --edge-bottom: 24px;
+  --bar-h: 44px;
+  --wing-h: 48px;
+  --blade-w: 344px;
+  --audio-w: 276px;
+  --tools-w: 268px;
+
+  /* Dynamic Theme Resonance (runtime-updated via customAccent) */
+  --paint: var(--p-star-gold);
+  --paint-accent: var(--p-star-gold);
+  --paint-secondary: #ffbf5e;
+
+  /* Strict Monotonic Z-Index Stack */
+  --z-stage: 0;
+  --z-veil: 2;
+  --z-cinema: 4;
+  --z-hud: 10;
+  --z-blade: 20;
+  --z-popover: 30;
+  --z-reticle: 35;
+  --z-sheet: 40;
+  --z-finale: 50;
+  --z-tooltip: 60;
+}
+
+/* --------------------------------------------------------------------------
+   LAYER 2 · SEMANTIC TOKENS — DARK (Obsidian Sapphire Micro-Optical Glass)
+   -------------------------------------------------------------------------- */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --veil-top: linear-gradient(180deg, rgb(6 8 12 / 46%) 0%, rgb(6 8 12 / 14%) 48%, transparent 100%);
+  --veil-bottom: linear-gradient(0deg, rgb(6 8 12 / 54%) 0%, rgb(6 8 12 / 16%) 46%, transparent 100%);
+
+  --glass-bar-bg: linear-gradient(180deg, rgb(255 255 255 / 8.5%) 0%, rgb(255 255 255 / 2%) 100%), rgb(14 17 22 / 48%);
+  --glass-panel-bg: linear-gradient(180deg, rgb(255 255 255 / 8%) 0%, rgb(255 255 255 / 1.8%) 100%), rgb(13 16 21 / 62%);
+  --glass-well-bg: rgb(255 255 255 / 4.8%);
+  --glass-well-hover: rgb(255 255 255 / 9%);
+  --glass-card-bg: linear-gradient(180deg, rgb(255 255 255 / 6.5%) 0%, rgb(255 255 255 / 2.4%) 100%);
+  --glass-blur-bar: blur(var(--blur-bar)) saturate(148%);
+  --glass-blur-panel: blur(var(--blur-panel)) saturate(155%);
+  --input-bg: var(--glass-well-bg);
+  --danger-hover-bg: color-mix(in srgb, var(--p-warm-amber) 24%, transparent);
+
+  --bevel-bar:
+    inset 0 0.5px 0 color-mix(in srgb, var(--paint-accent) 22%, rgb(255 255 255 / 30%)),
+    inset 0 -0.5px 0 rgb(255 255 255 / 6%),
+    0 0 0 0.5px rgb(255 255 255 / 15%),
+    0 12px 34px rgb(0 0 0 / 48%);
+  --bevel-panel:
+    inset 0 0.5px 0 color-mix(in srgb, var(--paint-accent) 20%, rgb(255 255 255 / 30%)),
+    inset 0 -0.5px 0 rgb(255 255 255 / 6%),
+    0 0 0 0.5px rgb(255 255 255 / 16%),
+    0 24px 58px rgb(0 0 0 / 62%),
+    0 4px 14px rgb(0 0 0 / 34%);
+  --bevel-well:
+    inset 0 0.5px 0 rgb(255 255 255 / 9%),
+    0 0 0 0.5px rgb(255 255 255 / 8.5%);
+
+  --hairline: rgb(255 255 255 / 10%);
+  --hairline-strong: rgb(255 255 255 / 22%);
+  --divider: linear-gradient(180deg, transparent 0%, rgb(255 255 255 / 20%) 50%, transparent 100%);
+
+  --ink-1: var(--p-ink-light-1);
+  --ink-2: var(--p-ink-light-2);
+  --ink-3: var(--p-ink-light-3);
+  --ink-on-active: var(--p-quartz-000);
+
+  --active-bg: linear-gradient(180deg, rgb(255 255 255 / 20%) 0%, rgb(255 255 255 / 9%) 100%);
+  --active-solid-bg: var(--active-bg);
+  --active-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 40%),
+    0 0 0 0.5px rgb(255 255 255 / 18%),
+    0 3px 10px rgb(0 0 0 / 36%);
+  --active-ring: rgb(255 255 255 / 90%);
+  --active-ring-gap: rgb(12 14 18 / 88%);
+
+  --brand-bg: transparent;
+  --brand-shadow: none;
+  --brand-blur: none;
+  --brand-pad: 0 2px;
+
+  --metal-btn-bg: linear-gradient(180deg, rgb(255 255 255 / 12%) 0%, rgb(255 255 255 / 4.5%) 100%);
+  --metal-btn-hover: linear-gradient(180deg, rgb(255 255 255 / 17%) 0%, rgb(255 255 255 / 7.5%) 100%);
+  --metal-btn-shadow: inset 0 0.5px 0 rgb(255 255 255 / 30%), 0 0 0 0.5px rgb(255 255 255 / 18%);
+
+  --tooltip-bg: rgb(246 247 250 / 94%);
+  --tooltip-ink: var(--p-ink-dark-1);
+  --tooltip-shadow: 0 8px 22px rgb(0 0 0 / 45%);
+
+  --track-clean-bg: rgb(255 255 255 / 11%);
+  --radio-checked-bg: rgb(255 255 255 / 12%);
+  --switch-off-bg: rgb(255 255 255 / 16%);
+  --meter-cell-off: rgb(255 255 255 / 14%);
+  --meter-cell-on: linear-gradient(180deg, #ffffff 0%, #cfd6e2 100%);
+  --thumb-bg: radial-gradient(circle at 35% 30%, #ffffff 0%, #d4dae3 58%, #9099a8 100%);
+  --focus-ring: rgb(255 255 255 / 72%);
+  --scrim-bg: rgb(5 7 12 / 58%);
+}
+
+/* --------------------------------------------------------------------------
+   LAYER 3 · COMPONENT TOKENS
+   -------------------------------------------------------------------------- */
+:root {
+  --pill-height: var(--bar-h);
+  --pill-radius: var(--r-pill);
+  --pill-pad: 4px;
+  --wing-height: var(--wing-h);
+  --wing-radius: var(--r-pill);
+  --switch-w: 28px;
+  --switch-h: 16px;
+  --switch-thumb: 12px;
+  --blade-radius: var(--r-xl);
+  --popover-radius: var(--r-lg);
+  --swatch-size: 22px;
+  --pip-size: 3.5px;
+  --pip-active-w: 14px;
+}

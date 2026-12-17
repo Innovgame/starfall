@@ -211,7 +211,7 @@ export class ShareService {
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(246, 221, 176, 0.82)';
     ctx.font = '600 18px "Cinzel", Georgia, serif';
-    ctx.fillText('CELESTIAL NOEL  ·  WINTER PREMIERE', W * 0.5, 92);
+    ctx.fillText('STARFALL  ·  CINEMA PARTICLE THEATER', W * 0.5, 92);
 
     ctx.fillStyle = 'rgba(232, 196, 131, 0.62)';
     ctx.font = '300 20px "Noto Serif SC", Georgia, serif';
@@ -293,7 +293,7 @@ export class ShareService {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fff5e0';
     ctx.font = '500 27px "Noto Serif SC", Georgia, serif';
-    ctx.fillText('扫码点亮你的专属星穹圣诞树', 92, footerTop + 76);
+    ctx.fillText('扫码点亮你的专属星落剧场', 92, footerTop + 76);
 
     ctx.fillStyle = 'rgba(232, 196, 131, 0.72)';
     ctx.font = '400 17px "Cinzel", Georgia, serif';
@@ -301,7 +301,7 @@ export class ShareService {
 
     ctx.fillStyle = 'rgba(220, 212, 198, 0.5)';
     ctx.font = '400 18px "Inter", "Noto Serif SC", sans-serif';
-    ctx.fillText('Celestial Noel · 星穹电影级粒子圣诞树', 92, footerTop + 154);
+    ctx.fillText('Starfall · 星落剧场 WebGPU / WebGL2 粒子剧场', 92, footerTop + 154);
 
     // Render QR onto offscreen canvas
     const qrCanvas = document.createElement('canvas');

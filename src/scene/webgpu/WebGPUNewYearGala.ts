@@ -73,13 +73,13 @@ function stream(count: number) {
   return { buffer, node: instancedBufferAttribute(buffer) };
 }
 
-function sprites(name: string, count: number, position: Expr, size: Expr, color: Expr, shape: Expr) {
+function sprites(name: string, count: number, position: Expr, size: Expr, color: Expr, shape: Expr, geometry?: THREE.BufferGeometry) {
   const material = new THREE.SpriteNodeMaterial(ADDITIVE);
   material.positionNode = position;
   material.scaleNode = size;
   material.colorNode = varying(color).mul(shape);
   const sprite = Object.assign(new THREE.Sprite(material), { count, material });
-  sprite.geometry = sprite.geometry.clone();
+  sprite.geometry = geometry ?? sprite.geometry.clone();
   sprite.name = name;
   sprite.frustumCulled = false;
   return sprite;
@@ -89,12 +89,15 @@ function sprites(name: string, count: number, position: Expr, size: Expr, color:
 function starlight(diamond: Expr = float(0), blur: Expr = float(0)) {
   const p = abs(uv().mul(2).sub(1));
   const r2 = dot(p, p);
-  const halo = exp(r2.mul(-5.0)).mul(0.20).add(exp(r2.mul(-20.0)).mul(0.94));
-  const rays = exp(min(p.x, p.y).mul(-36.0)).mul(pow(max(p.x, p.y).oneMinus().max(0), 2));
-  const core = smoothstep(0.035, 0.26, p.x.add(p.y)).oneMinus();
-  const star = mix(halo, halo.mul(0.35).add(core).add(rays.mul(0.82)), diamond);
-  const disc = smoothstep(0.52, 0.98, r2).oneMinus().add(gaussian(r2.sub(0.78).mul(9)).mul(0.42));
-  return mix(star, disc.mul(0.14), blur);
+  const halo = exp(r2.mul(-5.2)).mul(0.22).add(exp(r2.mul(-22.0)).mul(0.96));
+  const raysMain = exp(min(p.x, p.y).mul(-38.0)).mul(pow(max(p.x, p.y).oneMinus().max(0), 2));
+  const d1 = abs(p.x.sub(p.y)).mul(0.7071);
+  const d2 = p.x.add(p.y).mul(0.7071);
+  const raysDiag = exp(d1.mul(-42.0)).mul(pow(d2.oneMinus().max(0), 2.4)).mul(0.36);
+  const core = smoothstep(0.035, 0.25, p.x.add(p.y)).oneMinus();
+  const star = mix(halo, halo.mul(0.34).add(core).add(raysMain.mul(0.86)).add(raysDiag), diamond);
+  const disc = smoothstep(0.56, 0.96, r2).oneMinus().mul(0.78).add(gaussian(r2.sub(0.80).mul(11)).mul(0.62));
+  return mix(star, disc.mul(0.16), blur);
 }
 
 // ---------------------------------------------------------------------------
@@ -121,8 +124,9 @@ function lanternNightSky(group: THREE.Group, preset: QualityPreset, u: GalaContr
   u.uNyFlashPos.forEach((pos, i) => {
     const fDir = pos.sub(cameraPosition).normalize();
     const d = dir.sub(fDir);
-    const fall = float(1).div(float(1).add(dot(d, d).mul(46)));
-    skyCol = skyCol.add(u.uNyFlashColor[i].mul(fall.mul(fall)).mul(clouds.mul(0.42).add(0.08)));
+    const fall = float(1).div(float(1).add(dot(d, d).mul(52)));
+    const mie = fall.mul(fall).mul(clouds.mul(0.22).add(0.035));
+    skyCol = skyCol.add(u.uNyFlashColor[i].mul(mie));
   });
 
   dome.colorNode = skyCol;
@@ -1327,12 +1331,18 @@ function starfallMirrorLake(
   const t = u.time;
 
   const waves = mx_fractal_noise_float(vec3(p.x.mul(0.55), p.y.mul(3.2), t.mul(0.24)), 3, 2.05, 0.5);
-  const swell = sin(p.y.mul(6.4).add(p.x.mul(0.55)).sub(t.mul(1.0))).mul(0.22).add(waves);
+  const capRipple = mx_fractal_noise_float(vec3(p.x.mul(1.85).add(t.mul(0.14)), p.y.mul(7.6).sub(t.mul(0.36)), t.mul(0.26)), 2);
+  const swell = sin(p.y.mul(6.4).add(p.x.mul(0.55)).sub(t.mul(1.0))).mul(0.20)
+    .add(sin(p.y.mul(11.2).sub(p.x.mul(0.95)).add(t.mul(0.78))).mul(0.09))
+    .add(waves)
+    .add(capRipple.mul(0.28));
   const glint = pow(clamp(swell.mul(0.75).add(0.48)), 3.4);
-  const crispGlint = pow(clamp(swell.mul(0.85).add(0.46)), 7.8);
+  const crispGlint = pow(clamp(swell.mul(0.88).add(0.46)), 8.6);
+  const microGlitter = pow(clamp(capRipple.mul(0.92).add(0.42)), 14.0);
 
   const viewDir = positionWorld.sub(cameraPosition).normalize();
-  const fresnel = pow(clamp(abs(viewDir.y)).oneMinus(), 2.4).mul(0.72).add(0.28);
+  // Grazing Schlick Fresnel for glossy night-water reflections
+  const fresnel = pow(clamp(abs(viewDir.y)).oneMinus(), 3.6).mul(0.78).add(0.22);
 
   const dz = cameraPosition.z.sub(p.y).max(0.05);
   const view = p.sub(cameraPosition.xz).div(dz);
@@ -1350,11 +1360,11 @@ function starfallMirrorLake(
   const townAtten = exp(p.y.add(22).max(0).mul(-0.075));
   const pagGlow = gaussian(townX.add(archSpan.mul(13.6)).mul(0.26))
     .add(gaussian(townX.sub(archSpan.mul(14.0)).mul(0.26)))
-    .add(gaussian(townX.mul(0.28)).mul(0.55));
+    .add(gaussian(townX.mul(0.28)).mul(0.62));
   const warmLake = mix(AMBER, CHAMPAGNE, crispGlint)
     .mul(pagGlow)
     .mul(townAtten)
-    .mul(glint.mul(1.15).add(0.08))
+    .mul(glint.mul(1.25).add(microGlitter.mul(1.4)).add(0.08))
     .mul(lanternSurge.mul(0.35).add(0.65));
 
   let col: Expr = vec3(0.008, 0.020, 0.048)
@@ -1438,14 +1448,17 @@ function kongmingSkyLanterns(group: THREE.Group, preset: QualityPreset, u: GalaC
 
   const q = uv().sub(0.5).mul(2);
   const r2 = dot(q, q);
-  const widthCurve = q.y.mul(0.18).add(0.92);
-  const lanternDist = max(abs(q.x).mul(3.15).div(widthCurve.max(0.45)), abs(q.y).mul(2.35));
-  const paper = smoothstep(0.80, 1.04, lanternDist).oneMinus();
-  const topTint = smoothstep(-0.35, 0.55, q.y);
-  const paperCol = mix(vec3(1.0, 0.62, 0.16), vec3(0.98, 0.28, 0.04), topTint);
-  const flame = gaussian(q.x.mul(7.8)).mul(gaussian(q.y.add(0.18).mul(6.4)));
-  const aura = exp(r2.mul(-3.8)).mul(0.32);
-  const crispLantern = paperCol.mul(paper.mul(1.62).add(aura)).add(vec3(1.0, 0.92, 0.54).mul(flame.mul(3.2)));
+  // Rounded paper shoulders, tapered mouth and a hot wick just above the bottom hoop.
+  const paperY = q.y.mul(2.22);
+  const paperX = abs(q.x).mul(3.18).div(paperY.mul(0.18).add(0.92));
+  const shoulder = vec2(paperX, abs(paperY)).sub(0.62).max(0);
+  const paper = smoothstep(0.26, 0.46, length(shoulder)).oneMinus();
+  const paperCol = mix(vec3(1, 0.41, 0.042), vec3(0.78, 0.075, 0.012), smoothstep(-0.6, 0.96, paperY));
+  const fold = gaussian(paperX.sub(0.58).mul(9)).mul(0.22).oneMinus();
+  const hoop = gaussian(paperY.add(0.78).mul(10)).mul(0.48).oneMinus();
+  const flame = gaussian(q.x.mul(9)).mul(gaussian(q.y.add(0.19).mul(7)));
+  const aura = exp(r2.mul(-4.6)).mul(0.23);
+  const crispLantern = paperCol.mul(paper.mul(fold).mul(hoop).add(aura)).add(CHAMPAGNE.mul(flame.mul(2.4)));
   const softBokeh = mix(paperCol, CHAMPAGNE, 0.45).mul(exp(r2.mul(-2.8)).mul(0.65));
   const shade = mix(crispLantern, softBokeh, varying(nearBokeh.mul(0.7)));
 
@@ -1499,7 +1512,7 @@ function pyroSmoke(group: THREE.Group, preset: QualityPreset, u: GalaControls) {
   let tint: Expr = vec3(0.010, 0.014, 0.026);
   u.uNyFlashPos.forEach((pos, i) => {
     const d = center.sub(pos);
-    tint = tint.add(u.uNyFlashColor[i].mul(exp(dot(d, d).mul(-0.026))).mul(0.13));
+    tint = tint.add(u.uNyFlashColor[i].mul(exp(dot(d, d).mul(-0.042))).mul(0.055));
   });
   const r = length(uv().sub(0.5)).mul(2);
   const billow = mx_fractal_noise_float(vec3(uv().mul(3.6), varying(seed.z).mul(21).add(u.time.mul(0.15))), 3);
@@ -1554,17 +1567,17 @@ function shockRings(group: THREE.Group, u: GalaControls) {
   const vNorm = varying(norm);
   const vCol = varying(info.node.xyz);
 
-  const flashEnv = exp(vNorm.mul(-10.5));
-  const coreFlash = exp(r.mul(r).mul(-18)).mul(2.8).add(exp(r.mul(r).mul(-4.5)).mul(0.75));
-  const glare = exp(abs(p.y).mul(-24)).mul(exp(abs(p.x).mul(-4.2))).mul(0.85);
-  const ignition = mix(vCol, vec3(1.0, 0.96, 0.88), 0.72).mul(coreFlash.add(glare)).mul(flashEnv);
+  const flashEnv = exp(vNorm.mul(-12.0));
+  const coreFlash = exp(r.mul(r).mul(-26)).mul(1.95).add(exp(r.mul(r).mul(-6.8)).mul(0.42));
+  const glare = exp(abs(p.y).mul(-28)).mul(exp(abs(p.x).mul(-5.0))).mul(0.62);
+  const ignition = mix(vCol, vec3(1.0, 0.96, 0.88), 0.58).mul(coreFlash.add(glare)).mul(flashEnv);
 
   const ringR = pow(vNorm, 0.58).mul(0.92).add(0.06);
-  const ringBand = gaussian(r.sub(ringR).mul(19.0));
-  const ringEnv = smoothstep(0.02, 0.14, vNorm).mul(vNorm.oneMinus().pow(1.65));
-  const shockWave = mix(vCol, CHAMPAGNE, 0.38).mul(ringBand).mul(ringEnv).mul(0.72);
+  const ringBand = gaussian(r.sub(ringR).mul(28.0));
+  const ringEnv = smoothstep(0.02, 0.14, vNorm).mul(vNorm.oneMinus().pow(1.85));
+  const shockWave = mix(vCol, CHAMPAGNE, 0.26).mul(ringBand).mul(ringEnv).mul(0.44);
 
-  const quadSize = info.node.w.mul(float(1.9)).mul(active);
+  const quadSize = info.node.w.mul(float(1.65)).mul(active);
   const mesh = sprites(
     'Detonation flash & shock rings',
     capacity,
@@ -1623,25 +1636,41 @@ function palaceLanternDrones(group: THREE.Group, preset: QualityPreset, u: GalaC
   const waveActive = smoothstep(2.0, 2.6, waveAge).oneMinus().max(0.22);
   const sweep = gaussian(base.x.sub(waveX).mul(0.52)).mul(waveActive);
 
-  const innerSilk = smoothstep(1.35, 1.95, abs(base.y.sub(0.35))).oneMinus()
-    .mul(smoothstep(1.55, 2.35, abs(base.x)).oneMinus())
-    .mul(lanternMix);
+  // The fourth component separates the silk panels from the gold ribs and text.
+  const innerSilk = mix(start.node.w, end.node.w, blend).oneMinus().mul(lanternMix);
   const gradCol = mix(GOLD, CHAMPAGNE, clamp(base.y.mul(0.18).add(0.58)));
-  const bodyCol = mix(gradCol, vec3(1.0, 0.34, 0.12), innerSilk.mul(0.32));
+  const silkCol = mix(vec3(0.92, 0.038, 0.006), vec3(1, 0.21, 0.024), pulse(base.y.mul(4).add(phase.mul(0.3))));
+  const bodyCol = mix(gradCol, silkCol, innerSilk);
   const twinkle = pow(pulse(phase.mul(2.4).add(seed.y.mul(58))), 10);
-  const glow = mix(bodyCol, vec3(1.0, 0.96, 0.80), sweep.mul(0.6))
-    .mul(twinkle.mul(0.65).add(1.32).add(sweep.mul(0.95)).add(u.beat.mul(0.58)).add(u.energy.mul(0.38)));
+  const glow = mix(bodyCol, vec3(1.0, 0.96, 0.80), sweep.mul(0.33).mul(innerSilk.oneMinus()))
+    .mul(twinkle.mul(0.65).add(1.12).add(sweep.mul(0.64)).add(u.beat.mul(0.58)).add(u.energy.mul(0.38)));
 
   const droneSprites = sprites(
     'Celestial Palace Lantern Drones',
     count,
     pos,
-    float(0.148).add(sweep.mul(0.048)).add(u.bass.mul(0.025)),
+    float(0.136).add(sweep.mul(0.026)).add(u.bass.mul(0.025)),
     glow,
     starlight(float(0.55)),
   );
   droneSprites.renderOrder = 6;
   group.add(droneSprites);
+
+  // Reflect the current formation, including custom messages, with coherent wave distortion.
+  const mirroredY = float(2 * WATER_Y).sub(pos.y);
+  const fraction = cameraPosition.y.sub(WATER_Y).div(cameraPosition.y.sub(mirroredY).max(0.1));
+  const hit = mix(cameraPosition.xz, pos.xz, fraction);
+  const wavePhase = hit.y.mul(8.4).add(sin(hit.x.mul(1.7).add(u.time))).sub(u.time.mul(1.8));
+  const ripple = sin(wavePhase).add(sin(wavePhase.mul(2.43).add(hit.x)).mul(0.35));
+  // r174 releases instance attributes with their geometry. Both passes must share that owner.
+  const reflection = sprites(
+    'Palace formation reflection', count,
+    vec3(pos.x.add(ripple.mul(0.46)), mirroredY.add(ripple.mul(0.24)), pos.z),
+    vec2(0.62, 0.094), glow.mul(pulse(wavePhase).mul(0.12).add(0.035)),
+    exp(dot(uv().sub(0.5), uv().sub(0.5)).mul(-22)),
+    droneSprites.geometry,
+  );
+  group.add(reflection);
 
   const labels = ['星穹宫灯', '2027', '新年快乐', 'HAPPY NEW YEAR'];
   let current = 0;
@@ -1693,7 +1722,7 @@ function palaceLanternDrones(group: THREE.Group, preset: QualityPreset, u: GalaC
       const a = Math.random() * TAU;
 
       if (f < 0.24) {
-        const rib = i % 6;
+        const rib = Math.floor(i / 3) % 6;
         const t = Math.random();
         const cornerA = (rib * TAU) / 6;
         const nextA = ((rib + 1) * TAU) / 6;
@@ -1710,11 +1739,11 @@ function palaceLanternDrones(group: THREE.Group, preset: QualityPreset, u: GalaC
         const y = -1.15 + v * 3.15;
         const bulge = Math.sin(v * Math.PI) * 0.88;
         const rProfile = 1.48 + bulge + (v > 0.75 ? (v - 0.75) * 2.1 : 0);
-        const rib = i % 6;
+        const rib = Math.floor(i / 3) % 6;
         const isEdge = i % 3 === 0;
         const ang = isEdge ? (rib * TAU) / 6 : Math.floor(Math.random() * 6) * (TAU / 6) + Math.random() * (TAU / 6);
         const lattice = isEdge ? 1.0 : 0.96 + 0.05 * Math.sin(v * 24 + ang * 6);
-        end.buffer.setXYZW(i, rProfile * lattice * Math.cos(ang), y, rProfile * lattice * Math.sin(ang) * 0.72, 1);
+        end.buffer.setXYZW(i, rProfile * lattice * Math.cos(ang), y, rProfile * lattice * Math.sin(ang) * 0.72, isEdge ? 1 : 0);
       } else if (f < 0.72) {
         const tier = i % 3;
         const y = tier === 0 ? 1.98 : tier === 1 ? -1.18 : -1.78;
@@ -1749,11 +1778,11 @@ function palaceLanternDrones(group: THREE.Group, preset: QualityPreset, u: GalaC
         const tx = end.buffer.getX(i);
         const ty = end.buffer.getY(i);
         const tz = end.buffer.getZ(i);
-        start.buffer.setXYZW(i, tx + (Math.random() - 0.5) * 2.6, ty - 2.2 + (Math.random() - 0.5) * 1.5, tz - Math.random() * 2.2, 1);
+        start.buffer.setXYZW(i, tx + (Math.random() - 0.5) * 2.6, ty - 2.2 + (Math.random() - 0.5) * 1.5, tz - Math.random() * 2.2, end.buffer.getW(i));
       }
     }
     start.buffer.needsUpdate = end.buffer.needsUpdate = true;
-    progress.value = reveal ? 0.68 : 0;
+    progress.value = reveal ? 0.82 : 0;
     waveStart.value = u.time.value;
     return labels[index];
   }
@@ -1876,16 +1905,23 @@ export function createNewYearGala(
     .add(vec3(sin(seed.mul(41).add(age.mul(2.4))).add(0.35), float(0), cos(seed.mul(33).add(age.mul(2.1)))).mul(breeze));
 
   const velWorld = motion.node.xyz.mul(decay).sub(vec3(0, age.mul(gravity), 0));
-  const vel2D = modelViewMatrix.mul(vec4(velWorld, 0)).xy;
+  const viewPos = modelViewMatrix.mul(vec4(pos, 1));
+  const viewVel = modelViewMatrix.mul(vec4(velWorld, 0));
+  const depth = viewPos.z.negate().max(1);
+  // Include the radial component of perspective motion, especially on the sides of the frame.
+  const vel2D = viewVel.xy.add(viewPos.xy.mul(viewVel.z.div(depth)));
   const speed2D = length(vel2D);
-
-  const pixel = modelViewMatrix.mul(vec4(pos, 1)).z.negate().max(1.0).mul(u.worldPerPixel);
-  const thickness = max(colorA.node.w, pixel.mul(3.4));
-  const streakLen = clamp(speed2D.mul(colorB.node.w), thickness, float(3.8));
 
   const isRocket = smoothstep(2.5, 2.9, style);
   const isCrackle = smoothstep(1.5, 1.8, style).mul(isRocket.oneMinus());
   const isKamuro = smoothstep(0.5, 0.8, style).mul(smoothstep(1.2, 1.5, style).oneMinus());
+
+  // Keep the head round. Limit the shutter interval at ignition and shorten cooling trails.
+  const pixel = depth.mul(u.worldPerPixel);
+  const cooling = smoothstep(0.35, 0.92, tNorm).mul(isRocket.oneMinus());
+  const thickness = max(colorA.node.w.mul(cooling.mul(-0.32).add(1)), pixel.mul(2.55));
+  const shutter = min(age, colorB.node.w).mul(cooling.mul(-0.66).add(1));
+  const streakLen = clamp(speed2D.mul(shutter), thickness.mul(2.2), float(3.8));
 
   const waterClip = smoothstep(WATER_Y - 0.05, WATER_Y + 0.35, pos.y);
   const burstFade = smoothstep(0.58, 1.0, tNorm).oneMinus();
@@ -1906,24 +1942,27 @@ export function createNewYearGala(
   glitter = mix(glitter, float(1.15), isRocket);
 
   const pigment = mix(colorA.node.xyz, colorB.node.xyz, smoothstep(0.24, 0.72, tNorm));
-  const hotFlash = exp(age.mul(-9.5)).mul(0.75);
-  const finalCol = mix(pigment, vec3(1.0, 0.96, 0.88), hotFlash).mul(fade).mul(glitter);
+  const hotFlash = exp(age.mul(-9.5)).mul(0.52);
+  const separation = smoothstep(0.04, 0.82, age);
+  const intensity = mix(separation.mul(0.52).add(0.22), float(1), max(isRocket, isCrackle));
+  const finalCol = mix(pigment, vec3(1.0, 0.96, 0.88), hotFlash).mul(fade).mul(glitter).mul(intensity);
 
   const vSeed = varying(seed);
   const vKamuro = varying(isKamuro);
   const qx = uv().x;
   const qy = uv().y.sub(0.5).mul(2);
 
-  const headX = qx.sub(0.84).mul(5.8);
+  const headX = qx.sub(0.84).mul(varying(streakLen.div(thickness).mul(1.75).min(42)));
   const headR2 = headX.mul(headX).add(qy.mul(qy).mul(1.35));
   const headCore = exp(headR2.mul(-4.5)).mul(1.85).add(exp(headR2.mul(-1.4)).mul(0.46));
   const headGlare = exp(abs(qy).mul(-16)).mul(exp(abs(headX).mul(-3.2))).mul(0.38);
 
   const tailMask = smoothstep(0.74, 0.88, qx).oneMinus().mul(smoothstep(0.0, 0.14, qx));
-  const tailProfile = exp(qy.mul(qy).mul(-12.5)).mul(pow(qx.div(0.84).clamp(0, 1), 1.45));
+  const taper = clamp(qx.div(0.84));
+  const tailProfile = gaussian(qy.mul(taper.mul(-2.4).add(5.6))).mul(pow(taper, 1.65));
   const charcoalGrain = sin(qx.mul(52).add(vSeed.mul(113))).mul(0.24).add(0.84);
   const grainMix = mix(float(1.0), charcoalGrain, vKamuro.mul(0.85).add(0.22));
-  const streakShape = headCore.add(headGlare).add(tailProfile.mul(tailMask).mul(grainMix).mul(1.08));
+  const streakShape = headCore.add(headGlare).add(tailProfile.mul(tailMask).mul(grainMix).mul(0.78));
 
   const pyroMesh = sprites(
     'Lantern Rite • Master Hanabi Streaks',
@@ -1943,10 +1982,8 @@ export function createNewYearGala(
   let flashSlot = 0;
   let sequence = 0;
 
-  const choreoSpan = () => {
-    const s = u.wideSpan.value;
-    return s < 0.85 ? s * 0.72 : s;
-  };
+  const portraitWeight = () => 1 - THREE.MathUtils.smoothstep(u.wideSpan.value, 0.52, 0.90);
+  const choreoSpan = () => u.wideSpan.value * (1 - 0.12 * portraitWeight());
 
   function emitSpark(
     x: number,
@@ -2015,6 +2052,9 @@ export function createNewYearGala(
     const isDoublePistil = kind === 'double-pistil';
     const isCrossette = kind === 'crossette';
     const isCracklePalm = kind === 'crackle-palm';
+
+    // Leave a clear central lane for the formation when both wings share a portrait frame.
+    power *= 1 - 0.38 * portraitWeight();
 
     const flashCol = isKamuro || isWillow || isCracklePalm ? GOLD_COL : cA;
     u.uNyFlashPos[flashSlot].value.set(x, y, z);
@@ -2343,11 +2383,12 @@ export function createNewYearGala(
     const span = choreoSpan();
     archSpan.value = 0.62 + 0.38 * THREE.MathUtils.smoothstep(u.wideSpan.value, 0.45, 0.96);
 
-    burst(-11.8 * span, 7.6, -16.2, 'kamuro', t - 0.65, 1.16, GOLD_COL, KAMURO_END);
-    burst(11.8 * span, 7.8, -16.2, 'double-pistil', t - 0.42, 1.14, ORIENTAL_JEWELS[0], GOLD_COL);
+    const lift = 3.8 * portraitWeight();
+    burst(-11.8 * span, 7.6 + lift, -16.2, 'kamuro', t - 0.65, 1.16, GOLD_COL, KAMURO_END);
+    burst(11.8 * span, 7.8 + lift, -16.2, 'double-pistil', t - 0.42, 1.14, ORIENTAL_JEWELS[0], GOLD_COL);
     burst(-15.6 * span, 4.6, -17.2, 'double-pistil', t - 0.34, 0.96, ORIENTAL_JEWELS[3], IVORY_COL);
     burst(14.6 * span, 4.2, -16.8, 'double-pistil', t - 0.38, 0.94, ORIENTAL_JEWELS[1], IVORY_COL);
-    burst(7.6 * span, 4.8, -17.4, 'willow', t - 0.72, 0.95, IVORY_COL, KAMURO_END);
+    burst(7.6 * span, 4.8 + lift, -17.4, 'willow', t - 0.72, 0.95, IVORY_COL, KAMURO_END);
     uploadSparks();
 
     nextEvent = t + 1.55;

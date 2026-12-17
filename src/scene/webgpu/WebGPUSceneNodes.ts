@@ -1,16 +1,15 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, atan, cameraPosition, clamp, cos, dot, exp, float, fract, instancedBufferAttribute,
-  length, max, min, mix, modelViewMatrix, mx_fractal_noise_float, normalView, pass,
-  positionLocal, positionViewDirection, positionWorld, pow, reference, screenSize, screenUV,
+  length, max, min, mix, modelViewMatrix, mx_fractal_noise_float, normalView,
+  positionLocal, positionViewDirection, positionWorld, pow, reference,
   sin, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4,
   type ShaderNodeObject,
 } from 'three/tsl';
-import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { anamorphic } from 'three/addons/tsl/display/AnamorphicNode.js';
+import { createCinemaOptics } from './WebGPUCinemaOptics';
 import type { QualityPreset, ThemeColorSet, PhotoItem, SceneId } from '../../types';
 import type { ExperienceCallbacks, SoundEngineAPI } from '../../contracts';
-import { TreeParticles, bough } from '../TreeParticles';
+import { buildTree, bough } from '../TreeParticles';
 import { PhotoGallery } from '../PhotoGallery';
 import { FireworksShow } from '../FireworksShow';
 import { SparkBurst } from '../SparkBurst';
@@ -52,12 +51,17 @@ function sprites(name: string, count: number, position: Expr, size: Expr, color:
 function starlight(diamond: Expr = float(0), blur: Expr = float(0)) {
   const p = abs(uv().mul(2).sub(1));
   const r2 = dot(p, p);
-  const halo = exp(r2.mul(-5)).mul(.2).add(exp(r2.mul(-20)).mul(.94));
-  const rays = exp(min(p.x, p.y).mul(-36)).mul(pow(max(p.x, p.y).oneMinus().max(0), 2));
-  const core = smoothstep(.035, .26, p.x.add(p.y)).oneMinus();
-  const star = mix(halo, halo.mul(.35).add(core).add(rays.mul(.82)), diamond);
-  const disc = smoothstep(.52, .98, r2).oneMinus().add(gaussian(r2.sub(.78).mul(9)).mul(.42));
-  return mix(star, disc.mul(.14), blur);
+  const halo = exp(r2.mul(-5.2)).mul(.22).add(exp(r2.mul(-22)).mul(.96));
+  // Primary 4-point + delicate 45-degree secondary diffraction spikes on bright diamond stars
+  const raysMain = exp(min(p.x, p.y).mul(-38)).mul(pow(max(p.x, p.y).oneMinus().max(0), 2));
+  const d1 = abs(p.x.sub(p.y)).mul(0.7071);
+  const d2 = p.x.add(p.y).mul(0.7071);
+  const raysDiag = exp(d1.mul(-42)).mul(pow(d2.oneMinus().max(0), 2.4)).mul(0.38);
+  const core = smoothstep(.035, .25, p.x.add(p.y)).oneMinus();
+  const star = mix(halo, halo.mul(.34).add(core).add(raysMain.mul(.86)).add(raysDiag), diamond);
+  // Real optical aperture bokeh disc with crisp Fresnel rim highlight
+  const disc = smoothstep(.56, .96, r2).oneMinus().mul(0.78).add(gaussian(r2.sub(.80).mul(11)).mul(.62));
+  return mix(star, disc.mul(.16), blur);
 }
 
 function controls(colors: ThemeColorSet) {
@@ -68,7 +72,7 @@ function controls(colors: ThemeColorSet) {
     wishes: Array.from({ length: 6 }, () => uniform(new THREE.Vector4(0, 0, 0, -100))),
     uNyFlashPos: Array.from({ length: 6 }, () => uniform(new THREE.Vector3())),
     uNyFlashColor: Array.from({ length: 6 }, () => uniform(new THREE.Color(0))),
-    time: uniform(0), intro: uniform(0), morph: uniform(0), shock: uniform(0), flash: uniform(0),
+    time: uniform(0), intro: uniform(0), morph: uniform(0), diskAngle: uniform(0), shock: uniform(0), flash: uniform(0),
     wideSpan: uniform(1), cinemaBars: uniform(0), shimmer: uniform(0), pointer: uniform(new THREE.Vector3()),
     bass: uniform(0), beat: uniform(0), energy: uniform(0), worldPerPixel: uniform(.001),
     primary: uniform(colors.primary), secondary: uniform(colors.secondary), accent: uniform(colors.accent),
@@ -79,20 +83,28 @@ function controls(colors: ThemeColorSet) {
 }
 type Controls = ReturnType<typeof controls>;
 
-function tree(preset: QualityPreset, colors: ThemeColorSet, u: Controls) {
-  // Borrow only the deterministic bough, swag and tilted four-arm galaxy data.
+function tree(preset: QualityPreset, u: Controls) {
+  // Use the same branch and galaxy coordinates at every quality level.
   const count = { low: 90000, medium: 110000, high: 135000, ultra: 160000 }[preset.id];
-  const source = new TreeParticles({ ...preset, treeParticles: count }, colors);
-  const geometry = (source.group.children[0] as THREE.Points).geometry;
+  const geometry = buildTree(count, 'flat');
   const attr = (key: string) => geometry.getAttribute(key).array;
-  const branches = data(attr('aTreePos'), 3), galaxy = data(attr('aNebulaPos'), 3);
+  const branches = data(attr('aTreePos'), 3);
+  const galaxy = data(attr('aNebulaPos'), 3);
   const info = new Float32Array(count * 4);
   for (const [j, key] of ['aRandom', 'aSize', 'aRole', 'aPhase'].entries()) {
     const a = attr(key);
     for (let i = 0; i < count; i++) info[i * 4 + j] = a[i];
   }
-  const h = data(attr('aHeightNorm'), 1);
-  source.dispose();
+  // Carry branch reach, spiral ridge and radius with height in one vertex attribute.
+  const height = attr('aHeightNorm'), profile = attr('aProfile');
+  const shape = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    shape[i * 4] = height[i];
+    for (let j = 0; j < 3; j++) shape[i * 4 + j + 1] = profile[i * 3 + j] / 255;
+  }
+  const coords = data(shape, 4);
+  const h = coords.x, reach = coords.y, ridge = coords.z, radius = coords.w;
+  geometry.dispose();
   const packed = data(info, 4);
   const rnd = packed.x, size = packed.y, role = packed.z, phase = packed.w;
   const mask = (id: number) => abs(role.sub(id)).oneMinus().max(0);
@@ -109,7 +121,11 @@ function tree(preset: QualityPreset, colors: ThemeColorSet, u: Controls) {
   const origin = polar(phase, rnd.mul(4.4).add(1).mul(rising), rising.mul(size).mul(.22).sub(5.96));
   const spiral = turn(mix(origin, tips.add(vec3(0, y, 0)), flight), flight.oneMinus().mul(time.mul(1.8).add(h.mul(5))));
   const burst = morph.mul(morph.oneMinus()).mul(4);
-  const p = turn(mix(spiral, turn(galaxy, time.mul(.042)), morph), burst.mul(h.mul(4).add(sin(wave).mul(.43))));
+  // Rotate within the inclined disk so its arms stay legible while the camera orbits.
+  const orbit = turn(galaxy, time.mul(.057));
+  const inclined = vec3(orbit.x, orbit.y.mul(.52).sub(orbit.z.mul(.6)), orbit.z.mul(.8).add(orbit.y.mul(.39)));
+  const disk = turn(inclined, float(u.diskAngle));
+  const p = turn(mix(spiral, disk.mul(.68), morph), burst.mul(h.mul(4).add(sin(wave).mul(.43))));
   const drift = vec3(sin(p.y.add(wave)), cos(p.z.mul(.6).add(wave)), sin(p.x.add(wave))).mul(burst.mul(1.6));
   const delta = p.sub(u.pointer);
   const attraction = exp(dot(delta, delta).mul(-.65));
@@ -117,17 +133,31 @@ function tree(preset: QualityPreset, colors: ThemeColorSet, u: Controls) {
   const d = modelViewMatrix.mul(vec4(pos, 1)).z.negate().max(.2);
   const blur = smoothstep(4, 17, abs(d.sub(20)));
   const sparkle = pow(pulse(u.shimmer.mul(rnd.add(.7)).add(phase)), 14);
-  let tint = mix(primary, secondary, rnd.mul(.15));
-  tint = mix(tint, mix(primary, secondary, sin(h.mul(31).sub(time)).mul(.25).add(.38)), core);
+  const tip = smoothstep(.67, .99, reach);
+  const face = dot(branches.xz, cameraPosition.xz).div(length(branches.xz).mul(length(cameraPosition.xz)).max(.01));
+  const front = smoothstep(-.72, .72, face);
+  const champagne = mix(secondary, star, .36);
+  const root = primary.mul(vec3(.36, .42, .64)).add(vec3(.008, .014, .055));
+  let tint = mix(root, primary, smoothstep(.14, .68, reach));
+  tint = mix(tint, champagne, tip.mul(rnd.mul(.46).add(.12)));
+  const rise = pow(pulse(h.mul(23).sub(time.mul(1.7))), 5);
+  tint = mix(tint, mix(primary, champagne, rise.mul(.6).add(.16)), core);
   tint = mix(tint, mix(secondary, star, .2), tinsel);
   tint = mix(tint, mix(accent, star, rnd), diamond);
   tint = mix(tint, mix(primary, accent, rnd), dust);
-  tint = mix(tint, mix(primary, accent, pulse(phase.add(length(galaxy).mul(.6)))), morph.mul(.55));
+  const outer = mix(vec3(.095, .24, 1), vec3(.58, .10, 1), rnd);
+  const arms = mix(mix(primary, accent, .24), outer, smoothstep(.24, .87, radius));
+  const nebula = mix(champagne, arms, smoothstep(.045, .28, radius));
+  tint = mix(tint, mix(nebula, star, diamond.mul(sparkle).mul(.52)), morph);
   let gain: Expr = rnd.mul(.38).add(.11).mul(bass.mul(.35).add(1));
-  gain = mix(gain, rnd.mul(.052).add(.038).mul(bass.mul(.7).add(1)), core);
+  gain = gain.mul(reach.mul(.77).add(.54).add(tip.mul(.58)));
+  gain = mix(gain, rnd.mul(.045).add(.027).add(rise.mul(.058)).mul(bass.mul(.7).add(1)), core);
   gain = mix(gain, sparkle.mul(.82).add(.22), tinsel);
   gain = mix(gain, sparkle.mul(pow(rnd, 3)).mul(3.6).add(.16), diamond);
   gain = mix(gain, sparkle.mul(.6).add(.15).mul(sin(life.mul(Math.PI))), dust);
+  const canopy = front.mul(.87).add(.37);
+  const armLight = ridge.mul(ridge).mul(1.36).add(.18).mul(smoothstep(.03, .42, radius).mul(.70).add(.30));
+  gain = gain.mul(mix(canopy, armLight, morph));
   const hot = mix(tint, vec3(1, .96, .88), smoothstep(.7, 3.2, gain).mul(.67));
   const diameter = float(.099).sub(core.mul(.019)).sub(tinsel.mul(.023))
     .add(diamond.mul(sparkle.mul(pow(rnd, 5)).mul(.24).add(.006))).mul(size);
@@ -147,23 +177,27 @@ function ribbons(group: THREE.Object3D, preset: QualityPreset, u: Controls) {
     const path = (h: Expr, spread: Expr) => {
       const a = h.mul(side > 0 ? 20.6 : 16.1).add(1.3).add(time.mul(side > 0 ? .088 : .115))
         .add(morph.mul(h.mul(1.5).add(1))).mul(side);
-      const twist = sin(h.mul(18)).mul(.55).add(.25);
+      const twist = sin(h.mul(18).add(time.mul(.28))).mul(.95).add(.25);
       const r = pow(h.oneMinus().max(0), .94).mul(4.87).add(.29).add(spread.mul(sin(twist)));
       const y = h.mul(11.8).sub(5.6).add(spread.mul(cos(twist))).add(sin(h.mul(29).add(time).add(side)).mul(.12));
       return polar(a, r.mul(morph.mul(1.15).add(1)), y);
     };
+    const facing = (p: Expr) => smoothstep(-.64, .46,
+      dot(p.xz, cameraPosition.xz).div(length(p.xz).mul(length(cameraPosition.xz)).max(.01)));
     const reveal = (h: Expr) => smoothstep(.15, .26, intro.sub(h.mul(.53))).mul(smoothstep(.05, .91, morph).oneMinus());
     const h = uv().x, w = uv().y.mul(2).sub(1);
     const s = h.mul(128).sub(time.mul(2.5));
     const f = w.add(sin(s.add(w.mul(3))).mul(sin(s.mul(.27))).mul(.13));
     const threads = pow(pulse(f.mul(19).add(sin(s.mul(.4)))), 8);
     const seam = exp(abs(abs(w).sub(.86)).mul(-22));
-    const flash = pow(pulse(s.mul(.51).add(f.mul(2))), 10);
+    const flash = pow(pulse(s.mul(.15).add(f.mul(.6)).sub(time.mul(.72))), 12);
     const silk = new THREE.MeshBasicNodeMaterial({ ...additive, side: THREE.DoubleSide, forceSinglePass: true });
-    silk.positionNode = path(h, w.mul(.16).mul(pow(sin(h.mul(Math.PI)).max(0), .43)));
-    silk.colorNode = mix(tint, u.star, flash.mul(.42)).mul(threads.mul(.17).add(seam.mul(.88))
-      .add(exp(abs(f).mul(-10)).mul(.48)).add(.08)).mul(flash.mul(.56).add(.75).add(u.energy.mul(.35)));
-    silk.opacityNode = reveal(h).mul(smoothstep(.93, 1, abs(w)).oneMinus()).mul(side > 0 ? .92 : .58);
+    const point = path(h, w.mul(side > 0 ? .19 : .13).mul(pow(sin(h.mul(Math.PI)).max(0), .43)));
+    silk.positionNode = point;
+    silk.colorNode = mix(tint, u.star, flash.mul(.5)).mul(threads.mul(.18).add(seam.mul(.92))
+      .add(exp(abs(f).mul(-10)).mul(.42)).add(.1)).mul(flash.mul(1.1).add(.78).add(u.energy.mul(.35)));
+    silk.opacityNode = reveal(h).mul(smoothstep(.93, 1, abs(w)).oneMinus()).mul(side > 0 ? .96 : .7)
+      .mul(varying(facing(point)).mul(.78).add(.22));
     const band = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 512, 1), silk);
     band.frustumCulled = false;
     const count = preset.ribbonParticles / 2;
@@ -171,10 +205,44 @@ function ribbons(group: THREE.Object3D, preset: QualityPreset, u: Controls) {
     const lift = fract(seed.x.add(time.mul(seed.y.mul(.011).add(.016))));
     const phase = seed.y.mul(512).add(time);
     const offset = vec3(sin(phase), cos(phase), sin(seed.x.mul(293))).mul(pow(seed.y, 3).mul(.35).add(.065));
-    const dust = tint.mul(pow(pulse(phase.mul(2.1)), 8).mul(.78).add(.06)).mul(reveal(lift))
+    const center = path(lift, float(0));
+    const dust = tint.mul(pow(pulse(phase.mul(2.1)), 8).mul(.78).add(.06)).mul(reveal(lift)).mul(facing(center).mul(.76).add(.24))
       .mul(7000 / count).mul(smoothstep(0, .075, min(lift, lift.oneMinus())));
-    group.add(band, sprites('Ribbon sparks', count, path(lift, float(0)).add(offset), seed.z.mul(.065).add(.04), dust, starlight()));
+    group.add(band, sprites('Ribbon sparks', count, center.add(offset), seed.z.mul(.065).add(.04), dust, starlight()));
   }
+}
+
+// Fine scalloped chains sit just outside the branches. Each low point holds a pendulous star.
+function garlands(group: THREE.Object3D, u: Controls) {
+  const beads: number[] = [];
+  for (let tier = 0; tier < 8; tier++) {
+    const spans = 11 - tier;
+    for (let section = 0; section < spans; section++) {
+      for (let j = 0; j < 32; j++) {
+        const step = j / 32;
+        const angle = (section + step) * tau / spans + tier * 1.73;
+        const sag = 4 * step * (1 - step);
+        const y = -4.76 + tier * 1.345 - sag * (.53 - tier * .032);
+        const radius = 4.68 * (1 - tier / 9) ** .94 + sag * .16;
+        beads.push(angle, radius, y, j % 8 ? 0 : 1);
+        if (j === 16 && (section + tier) % 2 === 0) {
+          for (let k = 1; k <= 4; k++) beads.push(angle, radius, y - .055 * k, k === 4 ? 2 : 0);
+        }
+      }
+    }
+  }
+  const bead = data(new Float32Array(beads), 4);
+  const sway = sin(u.time.mul(1.15).add(bead.x.mul(3))).mul(.035);
+  const pos = polar(bead.x, bead.y, bead.z.add(sway));
+  const front = smoothstep(-.08, .56, dot(pos.xz, cameraPosition.xz).div(bead.y.mul(length(cameraPosition.xz)).max(.01)));
+  const light = pow(pulse(bead.x.mul(3).sub(u.time.mul(2.1)).add(bead.z.mul(1.4))), 7);
+  const visible = smoothstep(.25, .44, u.intro.sub(bead.z.add(5.4).mul(.038)))
+    .mul(smoothstep(.02, .45, u.morph).oneMinus());
+  const drop = bead.w.sub(1).max(0);
+  const size = bead.w.mul(.078).add(.085).add(drop.mul(light.mul(.36).add(.22))).mul(visible);
+  const color = mix(u.secondary, u.star, bead.w.mul(.43)).mul(light.mul(.84).add(.50).add(drop))
+    .mul(front.mul(.93).add(.07)).mul(visible);
+  group.add(sprites('Starlight garlands', beads.length / 4, pos, size, color, starlight(varying(drop))));
 }
 
 function ornaments(group: THREE.Object3D, preset: QualityPreset, u: Controls) {
@@ -224,8 +292,8 @@ function bethlehem(group: THREE.Object3D, u: Controls) {
   const flare = gaussian(u.intro.sub(.844).div(.037));
   const fire = flare.mul(2).add(u.beat.mul(.4)).add(1);
   const gold = mix(vec3(1, .51, .13), u.ribbonA, .35);
-  gem.colorNode = mix(gold, u.star, shine).mul(shine.mul(shine).mul(2.3).add(.58))
-    .add(gold.mul(fresnel().mul(1.6))).add(u.star.mul(exp(length(positionLocal.xy).mul(-7)).mul(6))).mul(fire);
+  gem.colorNode = mix(gold, u.star, shine).mul(shine.mul(shine).mul(1.9).add(.31))
+    .add(gold.mul(fresnel().mul(.75))).add(u.star.mul(exp(length(positionLocal.xy).mul(-10)).mul(4))).mul(fire);
   pivot.add(new THREE.Mesh(geo, gem));
   const rings = [.69, .78].map(radius => {
     const metal = new THREE.MeshBasicNodeMaterial();
@@ -236,7 +304,7 @@ function bethlehem(group: THREE.Object3D, u: Controls) {
   });
   const radial = length(uv().mul(2).sub(1));
   const corona = sprites('Corona', 1, vec3(0), float(5), u.star.mul(fire),
-    starlight(float(1)).mul(.74).add(exp(radial.mul(-6)).mul(.18)).mul(smoothstep(.72, 1, radial).oneMinus()));
+    starlight(float(1)).mul(.38).add(exp(radial.mul(-6)).mul(.10)).mul(smoothstep(.72, 1, radial).oneMinus()));
   corona.material.depthTest = false;
   pivot.add(corona);
   group.add(pivot);
@@ -258,8 +326,10 @@ function sky(group: THREE.Object3D, u: Controls) {
   const clouds = mx_fractal_noise_float(dir.mul(4).add(time.mul(.008)), 4, 2.05, .53);
   const band = gaussian(dir.y.sub(dir.x.mul(.38)).add(clouds.mul(.14)).mul(5));
   const nebula = pow(clouds.mul(.65).add(.48).max(0), 3).mul(band.mul(.15).add(.026));
+  const horizon = gaussian(dir.y.add(.14).add(clouds.mul(.055)).mul(7.5)).mul(u.morph.oneMinus());
   dome.colorNode = mix(u.skyBottom, u.skyTop, smoothstep(-.14, .64, abs(dir.y)))
-    .add(mix(u.auroraA, u.auroraB, pulse(dir.x.mul(4).add(clouds))).mul(nebula));
+    .add(mix(u.auroraA, u.auroraB, pulse(dir.x.mul(4).add(clouds))).mul(nebula).mul(.72))
+    .add(vec3(.006, .014, .046).mul(horizon));
   const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 48, 24), dome);
   sky.renderOrder = -100;
   group.add(sky);
@@ -293,16 +363,24 @@ function frozenLake(group: THREE.Object3D, preset: QualityPreset, u: Controls) {
   // Intersect the reflected view ray with the axial plane through the conifer.
   const eye = cameraPosition.xz, forward = eye.normalize();
   const along = dot(p, forward);
-  const lateral = abs(dot(p, vec2(forward.y, forward.x.negate())).add(noise.mul(.36)));
+  const lateral = abs(dot(p, vec2(forward.y, forward.x.negate())).add(noise.mul(.52)));
   const projection = length(eye).sub(along).max(.01);
   const mirrorH = along.mul(cameraPosition.y.add(6.05)).div(projection).div(12.9).add(noise.mul(.024));
   const width = mirrorH.oneMinus().max(0).mul(4.9).mul(projection).div(length(eye).max(.01)).add(.16);
   const silhouette = gaussian(lateral.div(width)).mul(smoothstep(-.1, .03, mirrorH))
     .mul(smoothstep(.96, 1.05, mirrorH).oneMinus()).mul(smoothstep(0, .22, u.intro.sub(mirrorH.mul(.52))))
     .mul(morph.oneMinus()).mul(pulse(mirrorH.mul(57)).mul(.055).add(.04)).mul(noise.add(.85).max(0));
-  floor.colorNode = u.galaxyBase.mul(caustics.mul(.04).add(.024)).mul(exp(r.mul(-.115)))
-    .add(mix(primary, secondary, caustics).mul(silhouette)).add(star.mul(wave.mul(.42)));
-  floor.opacityNode = smoothstep(14, 31, r).oneMinus().mul(morph.mul(-.76).add(1));
+  // Crystalline ice micro-facets catching grazing reflection sparkles
+  const iceMicro = mx_fractal_noise_float(positionWorld.mul(vec3(2.8, 1, 5.6)).add(time.mul(.09)), 2);
+  const iceSparkle = pow(clamp(iceMicro.mul(0.85).add(0.45)), 12).mul(0.32);
+  const crest = pow(clamp(iceMicro.mul(.56).add(noise).add(.40)), 4);
+  const ice = mix(vec3(.015, .055, .16), u.galaxyBase, .16);
+  const reflections = mix(primary, secondary, caustics).mul(silhouette).mul(crest.mul(4.6).add(.5));
+  const centerGlint = gaussian(lateral.mul(1.25)).mul(crest).mul(smoothstep(.02, .24, mirrorH));
+  floor.colorNode = ice.mul(caustics.mul(.19).add(.14)).mul(exp(r.mul(-.075)))
+    .add(reflections).add(star.mul(centerGlint.mul(.24).mul(u.intro)))
+    .add(star.mul(wave.mul(.46)).add(star.mul(iceSparkle.mul(silhouette.mul(1.6)))));
+  floor.opacityNode = smoothstep(14, 31, r).oneMinus().mul(morph.oneMinus());
   const lake = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), floor);
   lake.rotation.x = -Math.PI / 2;
   lake.position.y = -6.05;
@@ -315,9 +393,13 @@ function frozenLake(group: THREE.Object3D, preset: QualityPreset, u: Controls) {
   const poolPos = polar(a, poolR.mul(wideSpan), seed.w.mul(.22).add(sin(a.mul(4)).mul(.04)).sub(6));
   const shine = pow(pulse(seed.z.mul(92).add(time.mul(2))), 6).mul(.65).add(.16);
   const glow = mix(u.galaxyBase, star, seed.w).mul(shine).mul(smoothstep(4, 16, poolR).oneMinus())
-    .mul(morph.mul(-.77).add(1)).mul(26000 / preset.galaxyParticles).mul(wideSpan);
+    .mul(morph.oneMinus()).mul(19000 / preset.galaxyParticles).mul(wideSpan);
   group.add(sprites('Four-arm pool', preset.galaxyParticles, poolPos, seed.w.mul(.092).add(.04), glow, starlight()));
   const soft = exp(dot(uv().sub(.5), uv().sub(.5)).mul(-20));
+  // Repurpose the pool's light at the end of the transition as a diffuse galactic nucleus.
+  const nucleus = smoothstep(.46, .99, morph).mul(u.beat.mul(.24).add(1));
+  group.add(sprites('Galactic nucleus', 1, vec3(0), float(8.6), mix(secondary, star, .22).mul(nucleus),
+    soft.mul(.095).add(pow(soft, 10).mul(.34)).add(starlight(float(1)).mul(.52))));
   const plume = seeds(32);
   const plumePower = smoothstep(0, .24, u.intro.sub(plume.y.mul(.52))).mul(morph.oneMinus());
   group.add(sprites('Tree heart', 32, polar(plume.x.mul(tau), plume.w.mul(.55), plume.y.mul(11.5).sub(5.6)),
@@ -389,10 +471,12 @@ function adaptMeshes(group: THREE.Object3D, u: Controls) {
       } else if (uniforms.uGoldBase) {
         const angle = atan(positionLocal.y, positionLocal.x);
         const glint = pow(pulse(angle.mul(3).add(u.time.mul(1.45))), 10);
-        material.colorNode = gold.mul(.7).add(u.star.mul(fresnel().mul(.58).add(glint.mul(.67)).add(focus.mul(.12))));
+        const rim = pow(normalView.z.abs(), 5);
+        material.colorNode = gold.mul(rim.mul(.46).add(.24))
+          .add(u.star.mul(fresnel().mul(.45).add(glint.mul(.84)).add(focus.mul(.12))));
       } else {
         const halo = gaussian(r.sub(.69).div(focus.mul(.05).add(.14)));
-        material.colorNode = mix(gold, u.star, halo).mul(halo).mul(focus.mul(.16).add(.28));
+        material.colorNode = mix(gold, u.star, halo).mul(halo).mul(focus.mul(.16).add(.14));
       }
     }
     mesh.material = Object.assign(material, { uniforms });
@@ -445,31 +529,7 @@ function release(group: THREE.Object3D) {
 }
 
 function optics(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, u: Controls) {
-  const scenePass = pass(scene, camera);
-  const sceneColor = scenePass.getTextureNode('output');
-  const bloomPass = bloom(sceneColor, .54, .48, 1.12);
-  const flarePass = anamorphic(sceneColor, 1.25, 3, 32);
-  // r174 exposes the flare color at runtime but omits it from the declarations.
-  Object.assign(flarePass, { colorNode: u.flareTint });
-  const coords = screenUV.sub(.5);
-  const aspect = screenSize.x.div(screenSize.y);
-  const vignette = smoothstep(.13, .75, length(coords.mul(vec2(min(aspect, 1.13), 1)))).mul(.34).oneMinus();
-  const hash = dot(screenUV.mul(screenSize), vec2(12.9898, 78.233)).add(u.time.mul(52));
-  const grain = fract(sin(hash).mul(43758.54)).sub(.5).mul(.003);
-  const edge = min(.5, aspect.div(2 * 2.39));
-  const bars = smoothstep(edge.sub(.002), edge, abs(coords.y)).mul(u.cinemaBars).oneMinus();
-  const power = u.flash.mul(.24).add(u.beat.mul(.05)).add(1);
-  const hdr = sceneColor.rgb.add(bloomPass.rgb).add(flarePass.rgb.mul(.0018).min(.35));
-  const post = new THREE.PostProcessing(renderer);
-  const radius = length(coords.mul(vec2(aspect, 1)));
-  const wave = gaussian(radius.sub(u.transition.oneMinus().mul(.96)).mul(20)).mul(u.transition);
-  const veil = u.star.mul(wave.mul(.26).add(pow(u.transition, 4).mul(.54)));
-  post.outputNode = vec4(hdr.add(veil).mul(vignette).mul(power).add(grain).max(0).mul(bars), 1);
-  return {
-    render: () => post.render(),
-    quality: (preset: QualityPreset) => flarePass.resolution.setScalar(preset.bloomScale),
-    dispose() { post.dispose(); flarePass.dispose(); bloomPass.dispose(); scenePass.dispose(); },
-  };
+  return createCinemaOptics(renderer, scene, camera, u);
 }
 
 export class WebGPUSceneNodes {
@@ -518,8 +578,9 @@ export class WebGPUSceneNodes {
 
   private build(preset: QualityPreset) {
     this.post.quality(preset);
-    this.batches.add(tree(preset, this.colors, this.u));
+    this.batches.add(tree(preset, this.u));
     ribbons(this.batches, preset, this.u);
+    garlands(this.batches, this.u);
     ornaments(this.batches, preset, this.u);
     frozenLake(this.batches, preset, this.u);
     atmosphere(this.batches, this.stars, preset, this.u);

@@ -91,12 +91,15 @@ function sprites(name: string, count: number, position: Expr, size: Expr, color:
 function starlight(diamond: Expr = float(0), blur: Expr = float(0)) {
   const p = abs(uv().mul(2).sub(1));
   const r2 = dot(p, p);
-  const halo = exp(r2.mul(-5.0)).mul(0.20).add(exp(r2.mul(-20.0)).mul(0.94));
-  const rays = exp(min(p.x, p.y).mul(-36.0)).mul(pow(max(p.x, p.y).oneMinus().max(0), 2));
-  const core = smoothstep(0.035, 0.26, p.x.add(p.y)).oneMinus();
-  const star = mix(halo, halo.mul(0.35).add(core).add(rays.mul(0.82)), diamond);
-  const disc = smoothstep(0.52, 0.98, r2).oneMinus().add(gaussian(r2.sub(0.78).mul(9)).mul(0.42));
-  return mix(star, disc.mul(0.14), blur);
+  const halo = exp(r2.mul(-5.2)).mul(0.22).add(exp(r2.mul(-22.0)).mul(0.96));
+  const raysMain = exp(min(p.x, p.y).mul(-38.0)).mul(pow(max(p.x, p.y).oneMinus().max(0), 2));
+  const d1 = abs(p.x.sub(p.y)).mul(0.7071);
+  const d2 = p.x.add(p.y).mul(0.7071);
+  const raysDiag = exp(d1.mul(-42.0)).mul(pow(d2.oneMinus().max(0), 2.4)).mul(0.36);
+  const core = smoothstep(0.035, 0.25, p.x.add(p.y)).oneMinus();
+  const star = mix(halo, halo.mul(0.34).add(core).add(raysMain.mul(0.86)).add(raysDiag), diamond);
+  const disc = smoothstep(0.56, 0.96, r2).oneMinus().mul(0.78).add(gaussian(r2.sub(0.80).mul(11)).mul(0.62));
+  return mix(star, disc.mul(0.16), blur);
 }
 
 function streamCenterZ(x: number): number {
@@ -178,17 +181,21 @@ function arcticSkyAndAurora(group: THREE.Group, preset: QualityPreset, u: Winter
   for (let i = 0; i < 4; i++) {
     const a = azA.add(i * 0.72 - 0.14).add(aDir.y.mul(0.20));
     const fold = a.mul(5.8).add(sin(a.mul(3.4).add(t)).mul(1.85)).add(t.mul(0.55));
-    const waviness = sin(fold).mul(0.062).add(sin(a.mul(14).sub(t.mul(1.1))).mul(0.020));
+    const waviness = sin(fold).mul(0.062).add(sin(a.mul(14).sub(t.mul(1.1))).mul(0.020))
+      .add(sin(fold.mul(2.8).sub(t)).mul(0.009));
     const h = aDir.y.sub(0.065 + i * 0.036).sub(waviness);
     const rays = a.mul(230).add(sin(fold).mul(26)).add(t.mul(6.0));
-    const striae = pulse(rays).mul(pulse(rays.mul(0.43))).mul(0.48).add(0.52);
+    const striae = pulse(rays).mul(pulse(rays.mul(0.43))).mul(0.58).add(0.42);
     const veil = smoothstep(-0.012, 0.036, h)
       .mul(exp(h.max(0).mul(-9.5)))
       .mul(pulse(fold.mul(0.58)).mul(0.84).add(0.16))
       .mul(striae);
-    const lower = mix(AURORA_EMERALD, vec3(0.08, 0.80, 1.0), smoothstep(0.015, 0.12, h));
-    const spectrum = mix(lower, AURORA_VIOLET, smoothstep(0.09, 0.24, h));
-    sum = sum.add(spectrum.mul(veil).mul(0.26 - 0.025 * i));
+    const lowerEdge = gaussian(h.sub(0.022).mul(78)).mul(0.74);
+    const lower = mix(AURORA_EMERALD, vec3(0.08, 0.84, 1.0), smoothstep(0.015, 0.12, h));
+    const upperCrown = mix(AURORA_VIOLET, vec3(0.88, 0.22, 0.56), smoothstep(0.16, 0.28, h));
+    const spectrum = mix(lower, upperCrown, smoothstep(0.065, 0.19, h))
+      .add(vec3(0.22, 1.0, 0.68).mul(lowerEdge));
+    sum = sum.add(spectrum.mul(veil).mul(0.29 - 0.026 * i));
   }
   const frontMask = smoothstep(-0.35, 0.45, aDir.z.negate());
   auroraMat.colorNode = sum
@@ -911,7 +918,7 @@ function particleSnowRealm(
 
   // Crisp architectural filigree outlines + restrained warm core -> jewel-sharp silhouettes with ZERO whiteout!
   let gain: Expr = rnd.mul(0.32).add(0.11).mul(bass.mul(0.25).add(1));
-  gain = mix(gain, rnd.mul(0.12).add(0.20).mul(bass.mul(0.38).add(1)), warmCore);
+  gain = mix(gain, rnd.mul(0.26).add(0.46).mul(bass.mul(0.38).add(1)), warmCore);
   gain = mix(gain, sparkle.mul(0.86).add(0.42), outline);
   gain = mix(gain, sparkle.mul(pow(rnd, 2.6)).mul(3.5).add(0.24), diamond);
   gain = mix(gain, sparkle.mul(0.78).add(0.34).mul(sin(emberLife.mul(Math.PI))), chimneyEmber);
@@ -974,15 +981,20 @@ function sanctuaryAtmosphereAndRibbons(
 
   // 1. Boundaryless Warm Amber Hearth Plumes glowing softly inside the chalet (replaces hard glass boxes!)
   const hearth = seeds(24);
-  const hx = float(CHALET_X).mul(archSpan).add(hearth.x.sub(0.5).mul(3.6));
-  const hy = float(GROUND_Y + 1.4).add(hearth.y.mul(3.8));
-  const hz = float(CHALET_Z + 1.6).add(hearth.z.sub(0.5).mul(2.4));
+  // Attach three light pools to the gable and parlor windows in the chalet's local frame.
+  const upper = smoothstep(0.52, 0.53, hearth.w);
+  const side = smoothstep(0.5, 0.51, hearth.x).mul(2).sub(1);
+  const windowX = side.mul(1.67).mul(upper.oneMinus()).add(hearth.z.sub(0.5).mul(0.74));
+  const hx = windowX.mul(Math.cos(CHALET_YAW)).add(CHALET_X + 3.9 * Math.sin(CHALET_YAW)).mul(archSpan);
+  const hy = float(GROUND_Y + 1.58).add(upper.mul(2.32)).add(hearth.y.sub(0.5).mul(0.8));
+  const hz = float(CHALET_Z + 3.9 * Math.cos(CHALET_YAW)).sub(windowX.mul(Math.sin(CHALET_YAW)));
+  const firelight = sin(time.mul(3.6)).mul(0.055).add(sin(time.mul(7.7)).mul(0.032)).add(1);
   const hearthPlumes = sprites(
     'Chalet Hearth Heart',
     24,
     vec3(hx, hy, hz),
-    vec2(hearth.w.mul(2.8).add(2.4), hearth.w.mul(2.4).add(2.0)),
-    mix(vec3(1.0, 0.42, 0.05), vec3(1.0, 0.68, 0.16), hearth.z).mul(0.032).mul(smoothstep(0.1, 0.5, snowIntro)),
+    vec2(upper.mul(1.7).add(3.2), upper.mul(1.3).add(3.0)),
+    mix(vec3(1.0, 0.22, 0.025), vec3(1.0, 0.48, 0.08), hearth.z).mul(0.068).mul(firelight).mul(smoothstep(0.1, 0.5, snowIntro)),
     soft,
   );
   hearthPlumes.renderOrder = -2;
@@ -1000,17 +1012,25 @@ function sanctuaryAtmosphereAndRibbons(
   const streaks = sin(p.y.mul(16.0).sub(time.mul(1.8)).add(ripple.mul(3.5))).mul(0.5).add(0.5);
   const sheen = clamp(ripple.add(0.48), 0, 1);
 
-  const goldenRefl = gaussian(length(p.sub(vec2(-0.5, 2.2)).mul(vec2(0.30, 0.34))));
-  const boardRefl = gaussian(length(p.sub(vec2(1.9, 1.2)).mul(vec2(0.36, 0.38))));
+  // Project the reflected view ray back to the window plane. Break up its light along wave crests.
+  const windowDepth = cameraPosition.z.sub(CHALET_Z + 3.9 * Math.cos(CHALET_YAW));
+  const raySlope = p.x.sub(cameraPosition.x).div(cameraPosition.z.sub(p.y).max(0.1));
+  const lightX = raySlope.mul(windowDepth).add(cameraPosition.x).div(archSpan.max(0.4))
+    .sub(CHALET_X + 3.9 * Math.sin(CHALET_YAW)).add(ripple.mul(0.72));
+  const goldenRefl = gaussian(lightX.mul(0.85)).add(gaussian(abs(lightX).sub(1.51).mul(1.65)).mul(0.66));
+  const boardRefl = gaussian(length(vec2(xUn.sub(2.9), p.y.sub(1.2)).mul(vec2(0.84, 0.38))));
   const valleyFade = exp(length(p.mul(vec2(0.042, 0.055))).mul(-1.0));
   const caustics = pow(pulse(length(p).mul(1.6).sub(time.mul(0.9)).add(ripple.mul(2.2))), 10);
 
-  const streamLight = mix(vec3(0.014, 0.09, 0.16), AURORA_EMERALD.mul(0.24), surge.mul(0.65).add(0.20))
-    .mul(sheen.mul(0.65).add(0.35))
-    .add(HONEY.mul(goldenRefl.mul(streaks.mul(0.75).add(0.35)).mul(0.52)))
-    .add(GOLD.mul(boardRefl.mul(streaks.mul(0.65).add(0.35)).mul(0.34)))
+  const frostCrystal = mx_fractal_noise_float(vec3(p.x.mul(3.4), p.y.mul(6.2), time.mul(0.08)), 2);
+  const iceSparkle = pow(clamp(frostCrystal.mul(0.90).add(0.42)), 13.0);
+  const streamLight = mix(vec3(0.012, 0.075, 0.14), AURORA_EMERALD.mul(0.22), surge.mul(0.65).add(0.20))
+    .mul(sheen.mul(0.54).add(0.18))
+    .add(GOLD.mul(goldenRefl.mul(pow(streaks, 3).mul(sheen).mul(1.18).add(iceSparkle).add(0.07)).mul(firelight)))
+    .add(HONEY.mul(boardRefl.mul(streaks.mul(0.48).add(0.14)).mul(0.30)))
     .mul(inStream);
-  const frostFloor = vec3(0.020, 0.052, 0.11).mul(caustics.mul(0.45).add(0.22)).mul(valleyFade);
+  const frostFloor = vec3(0.016, 0.044, 0.095).mul(caustics.mul(0.45).add(0.20)).mul(valleyFade)
+    .add(vec3(0.58, 0.84, 1.0).mul(iceSparkle.mul(0.14)).mul(valleyFade));
   iceMat.colorNode = frostFloor.add(streamLight).mul(smoothstep(24, 46, abs(p.x)).oneMinus());
 
   const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(96, 48), iceMat);

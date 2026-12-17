@@ -1,1049 +1,596 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta
-      name="description"
-      content="Starfall · 星落剧场 — 电影级 3D WebGPU / WebGL2 节日粒子特效（星穹圣诞树、新年烟花、冬日飘雪与极光）"
-    />
-    <meta name="theme-color" content="#06070d" />
-    <title>Starfall · 星落剧场 — 电影级 3D 粒子特效</title>
-    <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306070d'/%3E%3Cpath d='M32 8l5.2 18.8L56 32l-18.8 5.2L32 56l-5.2-18.8L8 32l18.8-5.2z' fill='%23f5d491'/%3E%3C/svg%3E"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#090a0d" />
+    <title>Starfall · 星落剧场</title>
+    <link rel="preload" href="/fonts/geist-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/geist-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600&family=Great+Vibes&family=Inter:wght@400;500;600&family=Noto+Serif+SC:wght@300;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Noto+Serif+SC:wght@300;500;600&display=swap"
       rel="stylesheet"
     />
+    <style>
+      html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; color: #f6f8fb; }
+      #curtain { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #000; }
+    </style>
   </head>
   <body>
-    <!-- Full-viewport 3D WebGPU / WebGL2 Canvas -->
-    <canvas id="scene" aria-label="Starfall 星落剧场 3D Particle Theater"></canvas>
+    <div id="app" class="bars">
+      <canvas id="scene" aria-label="Starfall 3D 交互星落剧场"></canvas>
 
-    <!-- Subtle Cinema Letterbox Bars (revealed in Cinema Mode) -->
-    <div class="cinema-bar cinema-bar-top" aria-hidden="true"></div>
-    <div class="cinema-bar cinema-bar-bottom" aria-hidden="true"></div>
+      <div id="stage-veil-top" class="stage-veil" aria-hidden="true"></div>
+      <div id="stage-veil-bottom" class="stage-veil" aria-hidden="true"></div>
 
-    <!-- Top-Left Calligraphic Hero Header -->
-    <header class="hero-header hud-element" aria-label="Festival Greeting">
-      <div class="hero-eyebrow">
-        <svg class="eyebrow-star" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-          <path
-            d="M8 0.5L9.7 6.3L15.5 8L9.7 9.7L8 15.5L6.3 9.7L0.5 8L6.3 6.3L8 0.5Z"
-            fill="currentColor"
-          />
-        </svg>
-        <span>STARFALL · NEW YEAR GALA</span>
-      </div>
-      <h1
-        id="greeting"
-        class="greeting"
-        contenteditable="false"
-        spellcheck="false"
-        title="双击编辑标题 · Double-click to edit"
-      >
-        Happy New Year
-      </h1>
-      <p id="greeting-sub" class="greeting-sub">Starfall · 新年海湾盛典烟花</p>
-      <button
-        id="btn-gpu-engine"
-        class="gpu-engine-pill is-webgl2"
-        type="button"
-        title="点击切换 WebGPU / WebGL2 渲染引擎"
-        aria-label="当前渲染引擎状态，点击切换"
-      >
-        <span class="gpu-engine-dot" aria-hidden="true"></span>
-        <span id="gpu-engine-icon" class="gpu-engine-icon" aria-hidden="true">✦</span>
-        <span id="gpu-engine-label" class="gpu-engine-label">WEBGL2 · HDR</span>
-        <span id="gpu-engine-switch-hint" class="gpu-engine-switch-hint">⇄</span>
-      </button>
-    </header>
-
-    <!-- Top-Center Floating Cinema Scene Switcher -->
-    <nav
-      id="scene-switcher"
-      class="scene-switcher hud-element"
-      role="tablist"
-      aria-label="Starfall 星落剧场场景剧目切换"
-    >
-      <button
-        type="button"
-        class="scene-pill active"
-        role="tab"
-        aria-selected="true"
-        data-scene="newyear"
-        title="新年盛典烟花 · Grand New Year Gala ([ / ])"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <line x1="12" y1="2.5" x2="12" y2="6.5" />
-          <line x1="12" y1="17.5" x2="12" y2="21.5" />
-          <line x1="2.5" y1="12" x2="6.5" y2="12" />
-          <line x1="17.5" y1="12" x2="21.5" y2="12" />
-          <line x1="5.4" y1="5.4" x2="8.2" y2="8.2" />
-          <line x1="15.8" y1="15.8" x2="18.6" y2="18.6" />
-          <line x1="18.6" y1="5.4" x2="15.8" y2="8.2" />
-          <line x1="8.2" y1="15.8" x2="5.4" y2="18.6" />
-          <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
-        </svg>
-        <span class="scene-pill-label">新年烟花</span>
-      </button>
-
-      <button
-        type="button"
-        class="scene-pill"
-        role="tab"
-        aria-selected="false"
-        data-scene="christmas"
-        title="星穹圣诞树 · Celestial Noel ([ / ])"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 2.4l.95 2.05 2.2.35-1.6 1.55.38 2.15L12 7.45 10.07 8.5l.38-2.15-1.6-1.55 2.2-.35L12 2.4z" fill="currentColor" stroke="none" />
-          <path d="M12 8.2L17 14h-2.3l3.1 4.8H6.2L9.3 14H7l5-5.8z" />
-          <line x1="12" y1="18.8" x2="12" y2="21.5" />
-        </svg>
-        <span class="scene-pill-label">星穹圣诞</span>
-      </button>
-
-      <button
-        type="button"
-        class="scene-pill"
-        role="tab"
-        aria-selected="false"
-        data-scene="snow"
-        title="冬夜雪境 · Winter Snow Sanctuary ([ / ])"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <line x1="12" y1="2.5" x2="12" y2="21.5" />
-          <line x1="3.8" y1="7.25" x2="20.2" y2="16.75" />
-          <line x1="20.2" y1="7.25" x2="3.8" y2="16.75" />
-          <polyline points="9.8 4.8 12 6.8 14.2 4.8" />
-          <polyline points="9.8 19.2 12 17.2 14.2 19.2" />
-          <polyline points="5.2 10.2 7.8 9.6 7.4 7" />
-          <polyline points="18.8 13.8 16.2 14.4 16.6 17" />
-        </svg>
-        <span class="scene-pill-label">冬夜雪境</span>
-      </button>
-
-      <button
-        type="button"
-        class="scene-pill"
-        role="tab"
-        aria-selected="false"
-        data-scene="meteor"
-        title="璀璨流星雨 · Perseid Meteor Shower ([ / ])"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M16.8 5.2l1.1 2.4 2.6.4-1.9 1.8.45 2.5-2.25-1.2-2.25 1.2.45-2.5-1.9-1.8 2.6-.4 1.1-2.4z" fill="currentColor" stroke="none" />
-          <line x1="13" y1="11" x2="4.5" y2="19.5" />
-          <line x1="10.2" y1="9.2" x2="4" y2="15.4" opacity="0.65" />
-          <line x1="14.8" y1="13.8" x2="8.8" y2="19.8" opacity="0.65" />
-        </svg>
-        <span class="scene-pill-label">流星雨</span>
-      </button>
-    </nav>
-
-    <!-- Top-Right Minimal Quick-Action Vertical Rail -->
-    <aside class="quick-rail" aria-label="Quick Actions">
-      <button
-        id="btn-sound"
-        class="rail-btn sound-ready hud-element"
-        type="button"
-        title="开启 / 静音星穹配乐 (M)"
-        aria-label="开启或静音配乐"
-        aria-pressed="false"
-      >
-        <span class="sound-pulse-ring" aria-hidden="true"></span>
-        <svg class="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M11 5L6 9H3v6h3l5 4V5z" />
-          <path class="wave wave-1" d="M15.5 8.5a5 5 0 0 1 0 7" />
-          <path class="wave wave-2" d="M18.8 5.8a9 9 0 0 1 0 12.4" />
-        </svg>
-        <svg class="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M11 5L6 9H3v6h3l5 4V5z" />
-          <line x1="21" y1="9" x2="15" y2="15" />
-          <line x1="15" y1="9" x2="21" y2="15" />
-        </svg>
-        <span class="sound-bars" aria-hidden="true">
-          <i></i><i></i><i></i>
-        </span>
-      </button>
-
-      <button
-        id="btn-cinema"
-        class="rail-btn hud-element"
-        type="button"
-        title="电影宽银幕模式 (C)"
-        data-tooltip="电影模式"
-        aria-label="切换电影模式"
-        aria-pressed="false"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
-          <line x1="2.5" y1="8.5" x2="21.5" y2="8.5" />
-          <line x1="2.5" y1="15.5" x2="21.5" y2="15.5" />
-        </svg>
-      </button>
-
-      <button
-        id="btn-layout"
-        class="rail-btn hud-element"
-        type="button"
-        title="切换带鱼屏居中 / 理想双联避缝 / 标准视口 (W)"
-        data-tooltip="带鱼屏居中 / 理想双联"
-        aria-label="切换带鱼屏居中与理想双联屏显示模式"
-        aria-pressed="false"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="2" y="6.5" width="20" height="11" rx="2.5" />
-          <line x1="12" y1="6.5" x2="12" y2="17.5" stroke-dasharray="2 2" />
-        </svg>
-      </button>
-
-      <button
-        id="btn-fullscreen-rail"
-        class="rail-btn hud-element"
-        type="button"
-        title="全屏沉浸显示 (F)"
-        data-tooltip="全屏显示"
-        aria-label="切换全屏显示"
-        aria-pressed="false"
-      >
-        <svg class="icon-fs-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="8 3 3 3 3 8" />
-          <polyline points="16 3 21 3 21 8" />
-          <polyline points="21 16 21 21 16 21" />
-          <polyline points="3 16 3 21 8 21" />
-        </svg>
-        <svg class="icon-fs-exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="4 14 10 14 10 20" />
-          <polyline points="20 10 14 10 14 4" />
-          <polyline points="14 20 14 14 20 14" />
-          <polyline points="10 4 10 10 4 10" />
-        </svg>
-      </button>
-
-      <button
-        id="btn-screenshot"
-        class="rail-btn hud-element"
-        type="button"
-        title="定格高清剧照 (P)"
-        data-tooltip="高清剧照"
-        aria-label="截图保存"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h2l1.6-2h3.8l1.6 2h2A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-9z" />
-          <circle cx="12" cy="12.5" r="3.2" />
-        </svg>
-      </button>
-
-      <button
-        id="btn-hud-toggle"
-        class="rail-btn rail-btn-persist"
-        type="button"
-        title="隐藏 / 显示界面 (H)"
-        data-tooltip="隐藏界面"
-        aria-label="隐藏或显示界面"
-        aria-pressed="false"
-      >
-        <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" />
-          <circle cx="12" cy="12" r="2.6" />
-        </svg>
-        <svg class="icon-eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 3l18 18" />
-          <path d="M10.5 6.2A9.7 9.7 0 0 1 12 6c6 0 9.5 6 9.5 6a16.8 16.8 0 0 1-3.3 4.1" />
-          <path d="M6.2 7.5A16.5 16.5 0 0 0 2.5 12s3.5 6 9.5 6c1.5 0 2.9-.3 4.2-.9" />
-        </svg>
-      </button>
-    </aside>
-
-    <!-- Ultrawide Panoramic Layout Segmented Micro-Switch (21:9 / 32:9 & Li Auto Dual-Screen) -->
-    <div
-      id="ultrawide-mode-bar"
-      class="ultrawide-mode-bar hud-element"
-      role="group"
-      aria-label="带鱼屏与理想双联屏布局切换"
-    >
-      <button
-        id="btn-uw-center"
-        class="uw-mode-btn"
-        type="button"
-        title="将圣诞树与控制栏居于带鱼屏正中央"
-        aria-pressed="false"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="2.5" y="6" width="19" height="12" rx="2.5" />
-          <rect x="8.5" y="9" width="7" height="6" rx="1.2" fill="currentColor" stroke="none" opacity="0.88" />
-        </svg>
-        <span>带鱼屏居中</span>
-      </button>
-      <button
-        id="btn-uw-liauto"
-        class="uw-mode-btn"
-        type="button"
-        title="左屏圣诞树 · 右屏副驾礼遇 · 自动避开双联屏中缝"
-        aria-pressed="false"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="2.5" y="6" width="19" height="12" rx="2.5" />
-          <line x1="12" y1="6" x2="12" y2="18" stroke-dasharray="2 2" />
-          <circle cx="7.5" cy="12" r="1.8" fill="currentColor" stroke="none" />
-        </svg>
-        <span>理想双联</span>
-      </button>
-    </div>
-
-    <!-- Floating Status Toast -->
-    <div id="status-toast" class="status-toast" role="status" aria-live="polite" aria-atomic="true"></div>
-
-    <!-- Bottom-Center Sleek Floating Cinema Dock -->
-    <nav id="toolbar" class="cinema-dock hud-element" aria-label="Cinema Scene Controls">
-      <!-- Playback Group -->
-      <div class="dock-group" role="group" aria-label="Playback Controls">
-        <button
-          id="btn-rotate"
-          class="dock-btn active"
-          type="button"
-          title="自动环绕旋转 (Space)"
-          aria-pressed="true"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-            <polyline points="21 3 21 9 15 9" />
-          </svg>
-          <span class="dock-label">旋转</span>
-        </button>
-
-        <button
-          id="btn-replay"
-          class="dock-btn"
-          type="button"
-          title="重播三幕电影序曲 (I)"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="7 5 19 12 7 19 7 5" />
-            <path d="M4 5v14" />
-          </svg>
-          <span class="dock-label">序幕</span>
-        </button>
-
-        <button
-          id="btn-mode"
-          class="dock-btn"
-          type="button"
-          title="圣诞树 ↔ 星云态变形 (T / X)"
-          aria-pressed="false"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3l2.1 5.2L19.5 10l-5.4 1.8L12 17l-2.1-5.2L4.5 10l5.4-1.8L12 3z" />
-            <circle cx="18.5" cy="18" r="1.4" />
-            <circle cx="5.5" cy="18.5" r="1.1" />
-          </svg>
-          <span class="dock-label">阵型</span>
-        </button>
-
-        <button
-          id="btn-fireworks"
-          class="dock-btn"
-          type="button"
-          title="触发零点盛典烟花齐射 (G)"
-          aria-pressed="false"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="12" y1="2.5" x2="12" y2="6.5" />
-            <line x1="12" y1="17.5" x2="12" y2="21.5" />
-            <line x1="2.5" y1="12" x2="6.5" y2="12" />
-            <line x1="17.5" y1="12" x2="21.5" y2="12" />
-            <line x1="5.3" y1="5.3" x2="8.1" y2="8.1" />
-            <line x1="15.9" y1="15.9" x2="18.7" y2="18.7" />
-            <line x1="18.7" y1="5.3" x2="15.9" y2="8.1" />
-            <line x1="8.1" y1="15.9" x2="5.3" y2="18.7" />
-            <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
-          </svg>
-          <span class="dock-label">齐射</span>
-        </button>
+      <div id="shutter-flash" class="shutter-flash" aria-hidden="true">
+        <i></i><i></i><i></i><i></i>
       </div>
 
-      <span class="dock-divider" aria-hidden="true"></span>
-
-      <!-- Theme Swatches Group (5 glowing dual-tone orbs) -->
-      <div id="theme-group" class="theme-group" role="radiogroup" aria-label="光影主题色系">
-        <button
-          type="button"
-          class="theme-swatch active"
-          data-theme="rose-gold"
-          title="粉金星河 · Rose Gold Nebula"
-          aria-label="粉金星河"
-          aria-checked="true"
-          role="radio"
-          style="--swatch-a: #ff9ec7; --swatch-b: #ffd68a"
-        ></button>
-        <button
-          type="button"
-          class="theme-swatch"
-          data-theme="arctic-aurora"
-          title="冰蓝极光 · Arctic Aurora"
-          aria-label="冰蓝极光"
-          aria-checked="false"
-          role="radio"
-          style="--swatch-a: #5ee7ff; --swatch-b: #74ffd2"
-        ></button>
-        <button
-          type="button"
-          class="theme-swatch"
-          data-theme="imperial-emerald"
-          title="皇家绿金 · Imperial Emerald"
-          aria-label="皇家绿金"
-          aria-checked="false"
-          role="radio"
-          style="--swatch-a: #29d483; --swatch-b: #ffd06b"
-        ></button>
-        <button
-          type="button"
-          class="theme-swatch"
-          data-theme="obsidian-violet"
-          title="深空紫晶 · Obsidian Violet"
-          aria-label="深空紫晶"
-          aria-checked="false"
-          role="radio"
-          style="--swatch-a: #b17aff; --swatch-b: #75d4ff"
-        ></button>
-        <button
-          type="button"
-          class="theme-swatch"
-          data-theme="solar-crimson"
-          title="赤金烈焰 · Solar Crimson"
-          aria-label="赤金烈焰"
-          aria-checked="false"
-          role="radio"
-          style="--swatch-a: #ff4f5e; --swatch-b: #ffc266"
-        ></button>
-      </div>
-
-      <span class="dock-divider" aria-hidden="true"></span>
-
-      <!-- Quality Selector -->
-      <div class="quality-wrap" title="画质档位 · Render Quality">
-        <svg class="quality-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
-          <path d="M12 12l8-4.5" />
-          <path d="M12 12v9" />
-          <path d="M12 12L4 7.5" />
-        </svg>
-        <select id="select-quality" class="quality-select" aria-label="渲染画质">
-          <option value="low">流畅</option>
-          <option value="medium">标准</option>
-          <option value="high" selected>电影</option>
-          <option value="ultra">IMAX</option>
-        </select>
-      </div>
-
-      <span class="dock-divider" aria-hidden="true"></span>
-
-      <!-- Interactive Group -->
-      <div class="dock-group" role="group" aria-label="Interactive & Sharing">
-        <button
-          id="btn-cam"
-          class="dock-btn"
-          type="button"
-          title="隔空手势感应 · Hand Gestures"
-          aria-pressed="false"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M18 11V6a1.5 1.5 0 0 0-3 0v4" />
-            <path d="M15 10V4.5a1.5 1.5 0 0 0-3 0V10" />
-            <path d="M12 10V5.5a1.5 1.5 0 0 0-3 0V12" />
-            <path d="M9 12v-1.5a1.5 1.5 0 0 0-3 0V15a6 6 0 0 0 12 0v-4a1.5 1.5 0 0 0-3 0" />
-          </svg>
-          <span class="dock-label">手势</span>
-        </button>
-
-        <button
-          id="btn-photos"
-          class="dock-btn has-badge"
-          type="button"
-          title="记忆照片星图 · Memory Photos"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
-            <circle cx="9" cy="9.5" r="1.4" />
-            <path d="M20.5 15.5l-4.5-4.5-6.5 6.5" />
-          </svg>
-          <span class="dock-label">照片</span>
-          <span id="photo-badge" class="photo-badge" aria-label="照片数量">0</span>
-        </button>
-
-        <button
-          id="btn-blessing"
-          class="dock-btn"
-          type="button"
-          title="定制冬日祝福与烟花文字 · Winter Blessing"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M19.5 4.5c-4.5.5-8.2 2.9-10.8 6.5-1.5 2.1-2.5 4.8-3.2 8.5 3.7-.7 6.4-1.7 8.5-3.2 3.6-2.6 6-6.3 6.5-10.8z" />
-            <path d="M4.5 19.5L13 11" />
-          </svg>
-          <span class="dock-label">祝福</span>
-        </button>
-
-        <button
-          id="btn-share"
-          class="dock-btn"
-          type="button"
-          title="专属链接与高清海报 · Share & Poster"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M4 12v6.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V12" />
-            <polyline points="16 7 12 3 8 7" />
-            <line x1="12" y1="3" x2="12" y2="15" />
-          </svg>
-          <span class="dock-label">分享</span>
-        </button>
-
-        <button
-          id="btn-community"
-          class="dock-btn"
-          type="button"
-          title="交流群二维码 · Join Community"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3z" />
-            <path d="M8.5 12a2.5 2.5 0 1 0-2.5-2.5A2.5 2.5 0 0 0 8.5 12z" />
-            <path d="M11.5 19.5c0-2.6 2-4.5 4.5-4.5s4.5 1.9 4.5 4.5" />
-            <path d="M3.5 19.5c0-2.1 1.7-3.8 4-3.8 1.2 0 2.3.4 3 1.2" />
-          </svg>
-          <span class="dock-label">群码</span>
-        </button>
-
-        <button
-          id="btn-tip"
-          class="dock-btn dock-btn-tip"
-          type="button"
-          title="赞赏支持作者 · Sponsor & Tip"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 20.4l-1.2-1.1C5.9 14.9 3 12.2 3 8.8 3 6.1 5.1 4 7.8 4c1.6 0 3.1.8 4.2 2.1C13.1 4.8 14.6 4 16.2 4 18.9 4 21 6.1 21 8.8c0 3.4-2.9 6.1-7.8 10.5L12 20.4z" />
-          </svg>
-          <span class="dock-label">打赏</span>
-        </button>
-
-        <button
-          id="btn-music-next"
-          class="dock-btn dock-btn-icon-only"
-          type="button"
-          title="切换下一首星穹乐章 (N)"
-          data-tooltip="下一曲"
-          aria-label="下一首乐曲"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="5 6 14 12 5 18 5 6" />
-            <line x1="18" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
-
-        <button
-          id="btn-reset"
-          class="dock-btn dock-btn-icon-only"
-          type="button"
-          title="重置镜头视角 (R)"
-          data-tooltip="重置视角"
-          aria-label="重置镜头"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="7.5" />
-            <circle cx="12" cy="12" r="2" />
-            <line x1="12" y1="2.5" x2="12" y2="5" />
-            <line x1="12" y1="19" x2="12" y2="21.5" />
-            <line x1="2.5" y1="12" x2="5" y2="12" />
-            <line x1="19" y1="12" x2="21.5" y2="12" />
-          </svg>
-        </button>
-
-        <button
-          id="btn-full"
-          class="dock-btn dock-btn-icon-only"
-          type="button"
-          title="全屏沉浸观影 (F)"
-          data-tooltip="全屏"
-          aria-label="切换全屏"
-          aria-pressed="false"
-        >
-          <svg class="icon-fs-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="8 3 3 3 3 8" />
-            <polyline points="16 3 21 3 21 8" />
-            <polyline points="21 16 21 21 16 21" />
-            <polyline points="3 16 3 21 8 21" />
-          </svg>
-          <svg class="icon-fs-exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="4 14 10 14 10 20" />
-            <polyline points="20 10 14 10 14 4" />
-            <polyline points="14 20 14 14 20 14" />
-            <polyline points="10 4 10 10 4 10" />
-          </svg>
-        </button>
-      </div>
-    </nav>
-
-    <!-- Li Auto Dual-Screen Panoramic Co-Pilot Wing (Right Screen Harmony) -->
-    <aside id="liauto-passenger-panel" class="liauto-wing hud-element" aria-label="理想双联副驾星穹礼遇">
-      <div class="liauto-wing-top">
-        <span class="liauto-badge">
-          <i></i>
-          <span>LI AUTO · 副驾全景模式</span>
-        </span>
-        <button id="btn-liauto-collapse" class="icon-close-btn icon-close-sm" type="button" title="收起副驾卡片" aria-label="收起副驾卡片">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-            <line x1="6" y1="6" x2="18" y2="18" />
-            <line x1="18" y1="6" x2="6" y2="18" />
-          </svg>
-        </button>
-      </div>
-      <div class="liauto-scene-row" role="tablist" aria-label="副驾快速切换剧目">
-        <button
-          id="btn-liauto-scene-newyear"
-          class="liauto-scene-btn active"
-          type="button"
-          role="tab"
-          aria-selected="true"
-          data-scene="newyear"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="12" y1="2.5" x2="12" y2="6.5" />
-            <line x1="12" y1="17.5" x2="12" y2="21.5" />
-            <line x1="2.5" y1="12" x2="6.5" y2="12" />
-            <line x1="17.5" y1="12" x2="21.5" y2="12" />
-            <line x1="5.4" y1="5.4" x2="8.2" y2="8.2" />
-            <line x1="15.8" y1="15.8" x2="18.6" y2="18.6" />
-            <line x1="18.6" y1="5.4" x2="15.8" y2="8.2" />
-            <line x1="8.2" y1="15.8" x2="5.4" y2="18.6" />
-            <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
-          </svg>
-          <span>新年烟花</span>
-        </button>
-        <button
-          id="btn-liauto-scene-christmas"
-          class="liauto-scene-btn"
-          type="button"
-          role="tab"
-          aria-selected="false"
-          data-scene="christmas"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 2.4l.95 2.05 2.2.35-1.6 1.55.38 2.15L12 7.45 10.07 8.5l.38-2.15-1.6-1.55 2.2-.35L12 2.4z" fill="currentColor" stroke="none" />
-            <path d="M12 8.2L17 14h-2.3l3.1 4.8H6.2L9.3 14H7l5-5.8z" />
-            <line x1="12" y1="18.8" x2="12" y2="21.5" />
-          </svg>
-          <span>星穹圣诞</span>
-        </button>
-        <button
-          id="btn-liauto-scene-snow"
-          class="liauto-scene-btn"
-          type="button"
-          role="tab"
-          aria-selected="false"
-          data-scene="snow"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="12" y1="2.5" x2="12" y2="21.5" />
-            <line x1="3.8" y1="7.25" x2="20.2" y2="16.75" />
-            <line x1="20.2" y1="7.25" x2="3.8" y2="16.75" />
-            <polyline points="9.8 4.8 12 6.8 14.2 4.8" />
-            <polyline points="9.8 19.2 12 17.2 14.2 19.2" />
-            <polyline points="5.2 10.2 7.8 9.6 7.4 7" />
-            <polyline points="18.8 13.8 16.2 14.4 16.6 17" />
-          </svg>
-          <span>冬夜雪境</span>
-        </button>
-        <button
-          id="btn-liauto-scene-meteor"
-          class="liauto-scene-btn"
-          type="button"
-          role="tab"
-          aria-selected="false"
-          data-scene="meteor"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M16.8 5.2l1.1 2.4 2.6.4-1.9 1.8.45 2.5-2.25-1.2-2.25 1.2.45-2.5-1.9-1.8 2.6-.4 1.1-2.4z" fill="currentColor" stroke="none" />
-            <line x1="13" y1="11" x2="4.5" y2="19.5" />
-            <line x1="10.2" y1="9.2" x2="4" y2="15.4" opacity="0.65" />
-            <line x1="14.8" y1="13.8" x2="8.8" y2="19.8" opacity="0.65" />
-          </svg>
-          <span>流星雨</span>
-        </button>
-      </div>
-      <p id="liauto-to" class="liauto-to">TO: 亲爱的你</p>
-      <div id="liauto-lines" class="liauto-lines"></div>
-      <div class="liauto-meta-row">
-        <span id="liauto-sender" class="liauto-sender">— 星穹之约 —</span>
-        <span id="liauto-theme-pill" class="liauto-theme-pill">赤金烈焰</span>
-      </div>
-      <div class="liauto-quick-grid">
-        <button id="btn-liauto-center" class="liauto-action-btn liauto-action-center" type="button">
-          ⊞ 切换场景居中显示
-        </button>
-        <button id="btn-liauto-fireworks" class="liauto-action-btn" type="button">✦ 零点烟花齐射</button>
-        <button id="btn-liauto-nebula" class="liauto-action-btn" type="button">✧ 切换无人机阵型</button>
-        <button id="btn-liauto-music" class="liauto-action-btn" type="button">♪ 切换乐章</button>
-        <button id="btn-liauto-community" class="liauto-action-btn" type="button">❖ 群码与赞赏</button>
-      </div>
-    </aside>
-
-    <button id="btn-liauto-restore" class="liauto-restore-pill hud-element hidden" type="button" title="展开副驾礼遇卡片">
-      <span>✦ 副驾祝福卡</span>
-    </button>
-
-    <!-- Micro Keyboard Shortcut Hint -->
-    <p id="hint" class="micro-hint hud-element" aria-hidden="true">
-      拖拽环绕 · 滚轮缩放 · <kbd>[</kbd>/<kbd>]</kbd> 切换剧目 · <kbd>Space</kbd> 旋转 · <kbd>T</kbd>/<kbd>X</kbd> 阵型/星云 · <kbd>G</kbd> 烟花 · <kbd>W</kbd> 带鱼屏 · <kbd>F</kbd> 全屏 · <kbd>C</kbd> 电影 · <kbd>H</kbd> 隐藏
-    </p>
-
-    <!-- Collapsible Camera Gesture Preview Floating Card -->
-    <section id="cam-panel" class="cam-panel hidden" aria-label="手势感应视窗">
-      <div class="cam-panel-header">
-        <div class="cam-panel-title">
-          <span class="cam-live-dot" aria-hidden="true"></span>
-          <span>手势感应</span>
-        </div>
-        <span id="cam-gesture-label" class="cam-gesture-label">等待检测</span>
-        <button
-          id="btn-cam-close"
-          class="icon-close-btn"
-          type="button"
-          title="关闭摄像头手势"
-          aria-label="关闭手势感应"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-            <line x1="6" y1="6" x2="18" y2="18" />
-            <line x1="18" y1="6" x2="6" y2="18" />
-          </svg>
-        </button>
-      </div>
-
-      <div class="cam-viewport">
-        <video id="cam-video" playsinline muted autoplay></video>
-        <canvas id="cam-overlay"></canvas>
-      </div>
-
-      <div class="cam-guide" aria-label="支持的手势列表">
-        <span class="cam-chip" data-gesture="fist">✊ 聚树</span>
-        <span class="cam-chip" data-gesture="open">🖐 星云</span>
-        <span class="cam-chip" data-gesture="pinch">🤏 抓照</span>
-        <span class="cam-chip" data-gesture="countdown">3-2-1 烟花</span>
-      </div>
-    </section>
-
-    <!-- Golden Fingertip Reticle -->
-    <div id="gesture-reticle" class="gesture-reticle hidden" aria-hidden="true">
-      <div class="reticle-outer"></div>
-      <div class="reticle-inner"></div>
-      <div class="reticle-core"></div>
-    </div>
-
-    <!-- Modal 1: Photo Gallery Manager -->
-    <div id="photo-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="photo-modal-title">
-      <div class="modal-glass modal-photos">
-        <div class="modal-header">
-          <div>
-            <p class="modal-kicker">MEMORY CONSTELLATION</p>
-            <h2 id="photo-modal-title" class="modal-title">记忆照片星图</h2>
-          </div>
-          <button id="btn-photo-close" class="icon-close-btn" type="button" aria-label="关闭照片管理">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-              <line x1="6" y1="6" x2="18" y2="18" />
-              <line x1="18" y1="6" x2="6" y2="18" />
-            </svg>
-          </button>
-        </div>
-
-        <div class="photo-toolbar">
-          <input id="photo-input" type="file" accept="image/*" multiple hidden />
-          <button id="btn-photo-upload" class="btn-gold" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            <span>上传照片</span>
-          </button>
-          <span id="photo-modal-count" class="photo-modal-count">0 / 25 张</span>
-          <button id="btn-photo-clear" class="btn-ghost btn-danger-ghost" type="button">清空全部</button>
-        </div>
-
-        <div id="photo-grid" class="photo-grid" aria-live="polite"></div>
-
-        <p class="modal-tip">
-          照片仅保存于您的本地浏览器 IndexedDB（最多 25 张），将化作流光玻璃相框环绕圣诞树；点击树中相框或在手势模式中捏合即可近距离欣赏。
-        </p>
-      </div>
-    </div>
-
-    <!-- Modal 2: Winter Blessing Editor -->
-    <div id="blessing-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="blessing-modal-title">
-      <div class="modal-glass modal-blessing">
-        <div class="modal-header">
-          <div>
-            <p class="modal-kicker">WINTER LETTER &amp; SKY CALLIGRAPHY</p>
-            <h2 id="blessing-modal-title" class="modal-title">定制冬日祝福</h2>
-          </div>
-          <button id="btn-blessing-close" class="icon-close-btn" type="button" aria-label="关闭祝福编辑器">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-              <line x1="6" y1="6" x2="18" y2="18" />
-              <line x1="18" y1="6" x2="6" y2="18" />
-            </svg>
-          </button>
-        </div>
-
-        <form id="blessing-form" class="blessing-form">
-          <div class="form-row-2">
-            <label class="field">
-              <span class="field-label">主屏鎏金标题 · Hero Title</span>
-              <input id="input-greeting-title" type="text" maxlength="42" placeholder="Merry Christmas" required />
-            </label>
-            <label class="field">
-              <span class="field-label">致收信人 · Recipient (TO:)</span>
-              <input id="input-blessing-to" type="text" maxlength="32" placeholder="TO: 亲爱的你" required />
-            </label>
-          </div>
-
-          <label class="field">
-            <span class="field-label">冬日笺言 · Blessing Body（每行一句，建议 2–4 行）</span>
-            <textarea
-              id="input-blessing-lines"
-              rows="4"
-              maxlength="240"
-              placeholder="愿漫天星河为你点亮冬夜，&#10;愿所有的温柔与奇迹如约而至，&#10;岁岁常欢愉，年年皆胜意。"
-              required
-            ></textarea>
-          </label>
-
-          <div class="form-row-2">
-            <label class="field">
-              <span class="field-label">落款署名 · Sender</span>
-              <input id="input-blessing-sender" type="text" maxlength="28" placeholder="星穹之约" required />
-            </label>
-            <label class="field">
-              <span class="field-label">3D 星穹烟花文字 · Firework Text</span>
-              <input id="input-firework-text" type="text" maxlength="12" placeholder="圣诞快乐" required />
-            </label>
-          </div>
-
-          <div class="modal-footer">
-            <button id="btn-blessing-reset" class="btn-ghost" type="button">恢复默认</button>
-            <div class="modal-footer-right">
-              <button id="btn-blessing-cancel" class="btn-ghost" type="button">取消</button>
-              <button id="btn-blessing-save" class="btn-gold" type="submit">保存并预览</button>
-            </div>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- Modal 3: Share & High-Res Cinema Poster -->
-    <div id="share-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
-      <div class="modal-glass modal-share">
-        <div class="modal-header">
-          <div>
-            <p class="modal-kicker">SHARE &amp; COLLECTOR POSTER</p>
-            <h2 id="share-modal-title" class="modal-title">专属星穹分享与电影海报</h2>
-          </div>
-          <button id="btn-share-close" class="icon-close-btn" type="button" aria-label="关闭分享窗口">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-              <line x1="6" y1="6" x2="18" y2="18" />
-              <line x1="18" y1="6" x2="6" y2="18" />
-            </svg>
-          </button>
-        </div>
-
-        <div class="share-layout">
-          <div class="share-qr-card">
-            <div class="qr-frame">
-              <canvas id="share-qr-canvas" width="200" height="200"></canvas>
-            </div>
-            <p class="qr-caption">微信 / 手机扫码直达专属圣诞树</p>
-            <p id="share-meta-summary" class="share-meta-summary"></p>
-          </div>
-
-          <div class="share-actions-col">
-            <p class="share-desc">
-              您的光影主题与冬日祝福已无损编码至专属链接，无需服务器即可永久分享给挚爱亲友。
-            </p>
-
-            <div class="share-url-row">
-              <input id="share-url-input" type="text" readonly aria-label="专属分享链接" />
-              <button id="btn-copy-link" class="btn-ghost" type="button">复制链接</button>
-            </div>
-
-            <div class="share-poster-box">
-              <div class="poster-box-copy">
-                <h3>1080 × 1920 电影级节日海报</h3>
-                <p>实时融合当前 3D 星空剧照、鎏金书法祝福与专属二维码，一键导出高清典藏 PNG。</p>
+      <div id="hud" class="hud">
+        <!-- TOP BAR (44px · 3-Column Grid) -->
+        <header id="hud-top">
+          <div id="brand-mark" aria-label="Starfall 星落剧场">
+            <span class="brand-blade" aria-hidden="true"></span>
+            <div class="brand-copy">
+              <h1 class="brand-title">STARFALL</h1>
+              <div class="brand-meta">
+                <span id="backend-dot" class="brand-dot" aria-hidden="true"></span>
+                <span id="backend-label">WebGPU</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span id="scene-subtitle">海灯盛世新年烟花</span>
               </div>
-              <button id="btn-download-poster" class="btn-gold btn-poster-cta" type="button">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M12 3v12" />
-                  <polyline points="7 10 12 15 17 10" />
-                  <path d="M4 19h16" />
-                </svg>
-                <span>下载高清电影海报</span>
+            </div>
+          </div>
+
+          <nav id="scene-switcher" class="glass-bar segmented" role="tablist" aria-label="剧目切换">
+            <span class="seg-thumb" aria-hidden="true"></span>
+            <button type="button" class="scene-btn" role="tab" data-scene="newyear" aria-selected="true">新年烟花</button>
+            <button type="button" class="scene-btn" role="tab" data-scene="christmas" aria-selected="false">星穹圣诞</button>
+            <button type="button" class="scene-btn" role="tab" data-scene="snow" aria-selected="false">冬夜雪境</button>
+            <button type="button" class="scene-btn" role="tab" data-scene="meteor" aria-selected="false">流星雨</button>
+          </nav>
+
+          <div id="top-tools" class="glass-bar" aria-label="剧场控制">
+            <button
+              type="button"
+              id="btn-audio"
+              class="tool-labeled"
+              aria-expanded="false"
+              aria-pressed="false"
+              aria-controls="audio-panel"
+              data-tip="交响乐章 (M)"
+            >
+              <span data-icon="music"></span>
+              <span class="tool-label">乐章</span>
+            </button>
+            <button
+              type="button"
+              id="btn-cinema"
+              class="tool-labeled"
+              aria-pressed="false"
+              data-tip="2.39:1 电影模式 (C)"
+            >
+              <span data-icon="cinema"></span>
+              <span class="tool-label">影院</span>
+            </button>
+            <span class="bar-divider" aria-hidden="true"></span>
+            <button
+              type="button"
+              id="btn-fullscreen"
+              class="tool-icon"
+              aria-pressed="false"
+              aria-label="切换全屏"
+              data-tip="全屏 (F)"
+            >
+              <span data-icon="maximize"></span>
+            </button>
+            <button
+              type="button"
+              id="btn-more"
+              class="tool-icon"
+              aria-expanded="false"
+              aria-controls="tools-panel"
+              aria-label="剧场工具"
+              data-tip="剧场工具"
+            >
+              <span data-icon="more"></span>
+            </button>
+          </div>
+        </header>
+
+        <!-- BOTTOM SYMMETRICAL CRYSTAL WINGS (48px · >=420px Center Corridor) -->
+        <footer id="hud-bottom">
+          <section id="theme-wing" class="glass-bar crystal-wing" aria-label="主题色与创作定制">
+            <div id="theme-beads" class="theme-beads" role="radiogroup" aria-label="光影主题"></div>
+            <span id="theme-name" class="theme-name">赤金烈焰</span>
+            <button
+              type="button"
+              id="btn-studio"
+              class="atelier-btn"
+              aria-expanded="false"
+              aria-controls="studio-blade"
+            >
+              <span data-icon="sparkles" data-size="14"></span>
+              <span>创作定制</span>
+            </button>
+          </section>
+
+          <section id="stage-wing" class="glass-bar crystal-wing" aria-label="剧目演绎控制">
+            <button
+              type="button"
+              id="btn-rotate"
+              class="wing-icon-btn"
+              aria-pressed="true"
+              aria-label="自动环绕"
+              data-tip="自动环绕 (Space)"
+              data-tip-pos="top"
+            >
+              <span data-icon="rotateCw"></span>
+            </button>
+            <button
+              type="button"
+              id="btn-mode"
+              class="mode-step-btn"
+              aria-label="切换剧目形态"
+              data-tip="切换形态 (X)"
+              data-tip-pos="top"
+            >
+              <span id="mode-label" class="mode-step-label">星穹阵</span>
+              <span id="mode-pips" class="mode-pips" aria-hidden="true"></span>
+            </button>
+            <span class="bar-divider" aria-hidden="true"></span>
+            <button
+              type="button"
+              id="btn-climax"
+              class="atelier-btn climax-btn"
+              aria-pressed="false"
+              data-tip="剧目高潮 (G)"
+              data-tip-pos="top"
+            >
+              <span data-icon="flame" data-size="14"></span>
+              <span id="climax-label">烟花齐射</span>
+            </button>
+          </section>
+        </footer>
+
+        <!-- MOBILE 3-SEGMENT FLOATING DOCK (< 768px) -->
+        <nav id="mobile-dock" class="glass-bar" aria-label="移动端快捷控制">
+          <button type="button" id="mob-btn-stage" class="mdock-btn">
+            <span data-icon="flame" data-size="14"></span>
+            <span id="mob-stage-meta">烟花齐射</span>
+          </button>
+          <span class="bar-divider" aria-hidden="true"></span>
+          <button type="button" id="mob-btn-theme" class="mdock-btn">
+            <span class="mdock-bead" aria-hidden="true"></span>
+            <span id="mob-theme-meta">赤金烈焰</span>
+          </button>
+          <span class="bar-divider" aria-hidden="true"></span>
+          <button type="button" id="mob-btn-studio" class="mdock-btn">
+            <span data-icon="sparkles" data-size="14"></span>
+            <span>创作定制</span>
+          </button>
+        </nav>
+
+        <!-- LEFT FLOATING CREATION BLADE (344px · Blessing / Photos / Share) -->
+        <aside id="studio-blade" class="glass-panel" hidden aria-label="星穹创作工坊">
+          <div class="sheet-handle" data-sheet-handle="studio" aria-hidden="true"></div>
+          <div class="blade-head">
+            <div class="blade-title-group">
+              <span class="blade-eyebrow">CREATION ATELIER</span>
+              <h2 class="blade-title">星穹创作工坊</h2>
+            </div>
+            <div class="blade-actions">
+              <button type="button" id="btn-blade-close" class="circle-btn" aria-label="收起工坊">
+                <span data-icon="close" data-size="14"></span>
               </button>
             </div>
           </div>
-        </div>
-      </div>
-    </div>
 
-    <!-- Modal 4: Community Group QR & Tip / Sponsor QR -->
-    <div id="community-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="community-modal-title">
-      <div class="modal-glass modal-community">
-        <div class="modal-header">
-          <div>
-            <p class="modal-kicker">COMMUNITY &amp; SPONSORSHIP</p>
-            <h2 id="community-modal-title" class="modal-title">星穹交流群与赞赏支持</h2>
+          <div id="studio-tabs" class="well-tabs segmented" role="tablist" aria-label="创作分区">
+            <span class="seg-thumb" aria-hidden="true"></span>
+            <button type="button" class="well-tab" role="tab" data-tab="blessing" aria-selected="true">祝福</button>
+            <button type="button" class="well-tab" role="tab" data-tab="photos" aria-selected="false">照片</button>
+            <button type="button" class="well-tab" role="tab" data-tab="share" aria-selected="false">分享</button>
           </div>
-          <button id="btn-community-close" class="icon-close-btn" type="button" aria-label="关闭社群与赞赏窗口">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-              <line x1="6" y1="6" x2="18" y2="18" />
-              <line x1="18" y1="6" x2="6" y2="18" />
-            </svg>
-          </button>
-        </div>
 
-        <div class="community-tabs" role="tablist" aria-label="群二维码与打赏二维码切换">
-          <button
-            id="tab-community-group"
-            class="community-tab active"
-            type="button"
-            role="tab"
-            aria-selected="true"
-            data-tab="group"
-          >
-            <span>交流群二维码</span>
-          </button>
-          <button
-            id="tab-community-tip"
-            class="community-tab"
-            type="button"
-            role="tab"
-            aria-selected="false"
-            data-tab="tip"
-          >
-            <span>赞赏打赏二维码</span>
-          </button>
-        </div>
-
-        <!-- Hidden file inputs for one-click custom QR upload -->
-        <input id="input-qr-group" type="file" accept="image/*" hidden />
-        <input id="input-qr-wechat" type="file" accept="image/*" hidden />
-        <input id="input-qr-alipay" type="file" accept="image/*" hidden />
-
-        <!-- Tab Panel 1: Group QR -->
-        <div id="panel-community-group" class="community-panel" role="tabpanel">
-          <div class="group-qr-layout">
-            <div class="qr-showcase-card qr-card-gold">
-              <div class="qr-visual-box">
-                <img id="img-qr-group" class="qr-img hidden" alt="交流群二维码" />
-                <canvas id="canvas-qr-group" class="qr-canvas" width="210" height="210"></canvas>
+          <div class="blade-scroll">
+            <!-- TAB 1: BLESSING -->
+            <form id="pane-blessing" class="blade-pane" autocomplete="off">
+              <div class="field-group">
+                <label class="field-label" for="input-greeting-title">
+                  <span>主标题</span>
+                  <span class="field-hint">贺卡 / 海报</span>
+                </label>
+                <input id="input-greeting-title" class="dls-input" type="text" maxlength="42" placeholder="Happy New Year" />
               </div>
-              <span id="badge-qr-group" class="qr-source-badge">默认开源社区入口</span>
+
+              <div class="field-row-2">
+                <div class="field-group">
+                  <label class="field-label" for="input-blessing-to"><span>致语</span></label>
+                  <input id="input-blessing-to" class="dls-input" type="text" maxlength="32" placeholder="TO: 亲爱的你" />
+                </div>
+                <div class="field-group">
+                  <label class="field-label" for="input-blessing-sender"><span>落款</span></label>
+                  <input id="input-blessing-sender" class="dls-input" type="text" maxlength="28" placeholder="星穹之约" />
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="input-blessing-lines">
+                  <span>星穹寄语</span>
+                  <span class="field-hint">每行一句</span>
+                </label>
+                <textarea id="input-blessing-lines" class="dls-textarea" rows="3" maxlength="240"></textarea>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="input-firework-text">
+                  <span>天际烟花 / 无人机文字</span>
+                  <span class="field-hint">1–12 字</span>
+                </label>
+                <input id="input-firework-text" class="dls-input" type="text" maxlength="12" placeholder="2027 新年快乐" />
+              </div>
+
+              <div class="blade-footer-row">
+                <button type="button" id="btn-blessing-reset" class="ghost-btn">恢复默认</button>
+                <button type="button" id="btn-blessing-preview" class="ghost-btn">
+                  <span data-icon="eye" data-size="13"></span>
+                  <span>预览贺卡</span>
+                </button>
+                <button type="submit" id="btn-blessing-save" class="atelier-btn">保存祝福</button>
+              </div>
+            </form>
+
+            <!-- TAB 2: PHOTOS -->
+            <div id="pane-photos" class="blade-pane" hidden>
+              <div id="photo-scene-callout" class="callout-well" hidden>
+                <div>
+                  <strong>3D 照片星廊仅在「星穹圣诞」星云态呈现</strong>
+                  <span>上传后可一键切至圣诞星云查看悬浮照片环</span>
+                </div>
+                <button type="button" id="btn-goto-christmas-nebula" class="ghost-btn">前往预览</button>
+              </div>
+
+              <div class="photo-toolbar">
+                <span id="photo-count-label" class="field-hint">0 / 25 张</span>
+                <div class="blade-actions">
+                  <button type="button" id="btn-photo-clear" class="ghost-btn">清空</button>
+                  <button type="button" id="btn-photo-upload" class="atelier-btn">
+                    <span data-icon="upload" data-size="13"></span>
+                    <span>上传照片</span>
+                  </button>
+                </div>
+              </div>
+              <input id="photo-input" type="file" accept="image/*" multiple hidden />
+              <div id="photo-grid" class="photo-grid" aria-live="polite"></div>
             </div>
 
-            <div class="group-qr-info">
-              <h3 id="community-group-title" class="community-card-heading">星穹创意交流群</h3>
-              <p id="community-group-subtitle" class="community-card-desc">
-                交流 WebGL 粒子光影、理想/带鱼屏车机适配与节日定制玩法
-              </p>
-              <p id="community-group-notice" class="community-card-note"></p>
-              <div class="community-action-row">
-                <button id="btn-upload-qr-group" class="btn-gold" type="button">替换群二维码</button>
-                <button id="btn-reset-qr-group" class="btn-ghost" type="button">恢复默认</button>
-                <a
-                  id="link-community-repo"
-                  class="btn-ghost community-link-btn"
-                  href="https://github.com/Innovgame/starfall"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  GitHub 仓库
+            <!-- TAB 3: SHARE & POSTER -->
+            <div id="pane-share" class="blade-pane" hidden>
+              <div class="share-qr-well">
+                <canvas id="share-qr-canvas" width="192" height="192" aria-label="专属分享二维码"></canvas>
+                <div class="share-meta">
+                  <strong>专属星落邀请函</strong>
+                  <p id="share-meta-summary">含当前剧目、配色与祝福寄语，扫码即可点亮。</p>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="share-url-input"><span>分享链接</span></label>
+                <div class="share-link-row">
+                  <input id="share-url-input" class="dls-input" type="text" readonly />
+                  <button type="button" id="btn-copy-link" class="ghost-btn">
+                    <span data-icon="copy" data-size="13"></span>
+                    <span>复制</span>
+                  </button>
+                </div>
+              </div>
+
+              <button type="button" id="btn-download-poster" class="atelier-btn">
+                <span data-icon="download" data-size="14"></span>
+                <span>生成 1080×1920 电影海报</span>
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        <!-- UPPER-RIGHT AUDIO POPOVER (276px) -->
+        <section id="audio-panel" class="glass-panel" hidden aria-label="交响乐章">
+          <div class="popover-eyebrow">
+            <span>SYMPHONY</span>
+            <span>交响乐章</span>
+          </div>
+          <div class="menu-list">
+            <button type="button" id="btn-sound-switch" class="menu-item" role="switch" aria-checked="false">
+              <span class="menu-ico" data-icon="volume2"></span>
+              <span class="menu-text">环境交响音效</span>
+              <kbd class="menu-kbd">M</kbd>
+              <span class="ui-switch" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="menu-sep"></div>
+          <div id="track-list" class="track-list" role="listbox" aria-label="内置乐章列表"></div>
+          <div class="menu-sep"></div>
+          <button type="button" id="btn-next-track" class="menu-item">
+            <span class="menu-ico" data-icon="skipForward"></span>
+            <span class="menu-text">下一首乐章</span>
+            <kbd class="menu-kbd">N</kbd>
+          </button>
+        </section>
+
+        <!-- UPPER-RIGHT THEATER TOOLS POPOVER (268px) -->
+        <section id="tools-panel" class="glass-panel" hidden aria-label="剧场工具">
+          <div id="tools-main" class="menu-list">
+            <div class="popover-eyebrow">
+              <span>THEATER TOOLS</span>
+              <span>剧场工具</span>
+            </div>
+
+            <button type="button" id="btn-replay" class="menu-item">
+              <span class="menu-ico" data-icon="play"></span>
+              <span class="menu-text">重播开场序幕</span>
+              <kbd class="menu-kbd">I</kbd>
+            </button>
+            <button type="button" id="btn-reset" class="menu-item">
+              <span class="menu-ico" data-icon="reset"></span>
+              <span class="menu-text">重置观景视角</span>
+              <kbd class="menu-kbd">R</kbd>
+            </button>
+            <button type="button" id="btn-screenshot" class="menu-item">
+              <span class="menu-ico" data-icon="camera"></span>
+              <span class="menu-text">捕捉高清剧照</span>
+              <kbd class="menu-kbd">P</kbd>
+            </button>
+            <button type="button" id="btn-pure-view" class="menu-item">
+              <span class="menu-ico" data-icon="eyeOff"></span>
+              <span class="menu-text">纯净赏景</span>
+              <kbd class="menu-kbd">H</kbd>
+            </button>
+
+            <div class="menu-sep"></div>
+
+            <div class="tool-section">
+              <div class="tool-sec-head">
+                <span>渲染画质</span>
+                <span id="quality-meta" class="mono">电影</span>
+              </div>
+              <div id="quality-radios" class="radio-well cols-4" role="radiogroup" aria-label="画质档位">
+                <button type="button" class="radio-opt" role="radio" data-quality="low" aria-checked="false">流畅</button>
+                <button type="button" class="radio-opt" role="radio" data-quality="medium" aria-checked="false">标准</button>
+                <button type="button" class="radio-opt" role="radio" data-quality="high" aria-checked="true">电影</button>
+                <button type="button" class="radio-opt" role="radio" data-quality="ultra" aria-checked="false">IMAX</button>
+              </div>
+            </div>
+
+            <div class="tool-section">
+              <div class="tool-sec-head">
+                <span>屏幕构图</span>
+                <kbd class="menu-kbd">W</kbd>
+              </div>
+              <div id="layout-radios" class="radio-well cols-3" role="radiogroup" aria-label="屏幕布局">
+                <button type="button" class="radio-opt" role="radio" data-layout="standard" aria-checked="true">标准</button>
+                <button type="button" class="radio-opt" role="radio" data-layout="ultrawide" aria-checked="false">带鱼屏</button>
+                <button type="button" class="radio-opt" role="radio" data-layout="liauto-dual" aria-checked="false">理想双联</button>
+              </div>
+            </div>
+
+            <button type="button" id="btn-renderer-switch" class="menu-item">
+              <span class="menu-ico" data-icon="cpu"></span>
+              <span id="renderer-switch-text" class="menu-text">切换至 WebGL2 HDR</span>
+              <span id="renderer-switch-tag" class="menu-tag">重载</span>
+            </button>
+
+            <div class="menu-sep"></div>
+
+            <button type="button" id="btn-cam-switch" class="menu-item" role="switch" aria-checked="false">
+              <span class="menu-ico" data-icon="hand"></span>
+              <span class="menu-text">手势隔空控场</span>
+              <span class="ui-switch" aria-hidden="true"></span>
+            </button>
+
+            <button type="button" id="btn-open-community" class="menu-item">
+              <span class="menu-ico" data-icon="users"></span>
+              <span class="menu-text">交流群与赞赏支持</span>
+              <span class="menu-ico" data-icon="chevronRight" data-size="14"></span>
+            </button>
+          </div>
+
+          <!-- SUB-VIEW: COMMUNITY & TIP -->
+          <div id="tools-community" class="blade-pane" hidden>
+            <div class="subview-head">
+              <button type="button" id="btn-community-back" class="circle-btn" aria-label="返回剧场工具">
+                <span data-icon="chevronLeft" data-size="14"></span>
+              </button>
+              <strong>交流群与赞赏支持</strong>
+            </div>
+
+            <div id="community-tabs" class="well-tabs cols-2 segmented" role="tablist">
+              <span class="seg-thumb" aria-hidden="true"></span>
+              <button type="button" class="well-tab" role="tab" data-ctab="group" aria-selected="true">交流群</button>
+              <button type="button" class="well-tab" role="tab" data-ctab="tip" aria-selected="false">赞赏支持</button>
+            </div>
+
+            <div id="cpane-group" class="qr-card-well">
+              <div class="qr-frame">
+                <img id="img-qr-group" alt="交流群二维码" hidden />
+                <canvas id="canvas-qr-group" width="132" height="132"></canvas>
+              </div>
+              <p id="community-group-desc" class="qr-meta-text"></p>
+              <div class="qr-actions">
+                <button type="button" id="btn-upload-qr-group" class="ghost-btn">替换群码</button>
+                <button type="button" id="btn-reset-qr-group" class="ghost-btn" hidden>还原</button>
+                <a id="link-community-repo" class="ghost-btn" target="_blank" rel="noopener noreferrer">
+                  <span>GitHub</span>
+                  <span data-icon="externalLink" data-size="12"></span>
                 </a>
               </div>
             </div>
-          </div>
-        </div>
 
-        <!-- Tab Panel 2: Tip / Sponsor QR (WeChat + Alipay) -->
-        <div id="panel-community-tip" class="community-panel hidden" role="tabpanel">
-          <div class="tip-header-copy">
-            <h3 id="community-tip-title" class="community-card-heading">赞赏支持 · 请作者喝杯冬日热可可</h3>
-            <p id="community-tip-subtitle" class="community-card-desc"></p>
-          </div>
-
-          <div class="tip-qr-grid">
-            <div class="qr-showcase-card qr-card-wechat">
-              <div class="qr-channel-tag tag-wechat">微信赞赏 · WeChat Pay</div>
-              <div class="qr-visual-box">
-                <img id="img-qr-wechat" class="qr-img hidden" alt="微信赞赏二维码" />
-                <canvas id="canvas-qr-wechat" class="qr-canvas" width="186" height="186"></canvas>
-              </div>
-              <span id="badge-qr-wechat" class="qr-source-badge">等待配置 / 点击上传</span>
-              <div class="qr-card-mini-actions">
-                <button id="btn-upload-qr-wechat" class="btn-ghost btn-mini" type="button">上传微信码</button>
-                <button id="btn-reset-qr-wechat" class="btn-ghost btn-mini" type="button">重置</button>
-              </div>
-            </div>
-
-            <div class="qr-showcase-card qr-card-alipay">
-              <div class="qr-channel-tag tag-alipay">支付宝打赏 · Alipay</div>
-              <div class="qr-visual-box">
-                <img id="img-qr-alipay" class="qr-img hidden" alt="支付宝打赏二维码" />
-                <canvas id="canvas-qr-alipay" class="qr-canvas" width="186" height="186"></canvas>
-              </div>
-              <span id="badge-qr-alipay" class="qr-source-badge">等待配置 / 点击上传</span>
-              <div class="qr-card-mini-actions">
-                <button id="btn-upload-qr-alipay" class="btn-ghost btn-mini" type="button">上传支付宝码</button>
-                <button id="btn-reset-qr-alipay" class="btn-ghost btn-mini" type="button">重置</button>
+            <div id="cpane-tip" class="blade-pane" hidden>
+              <div class="tip-pair">
+                <div class="qr-card-well">
+                  <span class="tip-badge wechat">微信赞赏</span>
+                  <div class="qr-frame">
+                    <img id="img-qr-wechat" alt="微信赞赏码" hidden />
+                    <canvas id="canvas-qr-wechat" width="108" height="108"></canvas>
+                  </div>
+                  <div class="qr-actions">
+                    <button type="button" id="btn-upload-qr-wechat" class="ghost-btn">替换</button>
+                    <button type="button" id="btn-reset-qr-wechat" class="ghost-btn" hidden>还原</button>
+                  </div>
+                </div>
+                <div class="qr-card-well">
+                  <span class="tip-badge alipay">支付宝</span>
+                  <div class="qr-frame">
+                    <img id="img-qr-alipay" alt="支付宝打赏码" hidden />
+                    <canvas id="canvas-qr-alipay" width="108" height="108"></canvas>
+                  </div>
+                  <div class="qr-actions">
+                    <button type="button" id="btn-upload-qr-alipay" class="ghost-btn">替换</button>
+                    <button type="button" id="btn-reset-qr-alipay" class="ghost-btn" hidden>还原</button>
+                  </div>
+                </div>
               </div>
             </div>
+            <input id="community-qr-input" type="file" accept="image/*" hidden />
           </div>
+        </section>
 
-          <p class="modal-tip">
-            开发者可直接替换项目 <code>public/qr/group-qr.png</code>、<code>public/qr/wechat-pay.png</code>、<code>public/qr/alipay-pay.png</code> 一键发布全站默认二维码；此处上传则保存于本机浏览器。
-          </p>
-        </div>
-      </div>
-    </div>
+        <!-- MOBILE BOTTOM SHEET (< 768px · Theme & Stage) -->
+        <section id="mobile-sheet" class="glass-panel" hidden aria-label="快捷调节">
+          <div class="sheet-handle" data-sheet-handle="mobile" aria-hidden="true"></div>
+          <div class="sheet-head">
+            <h2 id="mobile-sheet-title" class="sheet-title">光影主题</h2>
+            <button type="button" id="btn-sheet-close" class="circle-btn" aria-label="收起面板">
+              <span data-icon="close" data-size="14"></span>
+            </button>
+          </div>
+          <div id="mobile-sheet-body" class="sheet-body"></div>
+        </section>
 
-    <!-- Calligraphic Winter Blessing Finale Overlay -->
-    <div id="blessing-finale-overlay" class="blessing-finale-overlay hidden" aria-hidden="true">
-      <div class="finale-card">
-        <svg class="finale-star-ornament" viewBox="0 0 36 36" width="28" height="28" aria-hidden="true">
-          <path
-            d="M18 2L20.8 15.2L34 18L20.8 20.8L18 34L15.2 20.8L2 18L15.2 15.2L18 2Z"
-            fill="currentColor"
-          />
-        </svg>
-        <p id="finale-to" class="finale-to"></p>
-        <div id="finale-lines" class="finale-lines"></div>
-        <div class="finale-divider" aria-hidden="true"></div>
-        <p id="finale-sender" class="finale-sender"></p>
-        <button id="btn-finale-close" class="finale-dismiss-btn" type="button" aria-label="关闭祝福幕布">
-          轻触继续漫游星穹
+        <!-- HAND GESTURE PIP (Only visible when HandController active) -->
+        <aside id="cam-panel" class="glass-panel hidden" aria-label="手势识别监视窗">
+          <div class="cam-head">
+            <div class="cam-status">
+              <span class="cam-dot" aria-hidden="true"></span>
+              <span id="cam-gesture-label">等待检测</span>
+            </div>
+            <button type="button" id="btn-cam-close" class="circle-btn" aria-label="关闭手势识别">
+              <span data-icon="close" data-size="13"></span>
+            </button>
+          </div>
+          <div class="cam-viewport">
+            <video id="cam-video" playsinline muted></video>
+            <canvas id="cam-overlay"></canvas>
+          </div>
+          <div class="cam-guide" aria-label="手势指令说明">
+            <span class="cam-chip" data-gesture="fist">握拳 · 聚树</span>
+            <span class="cam-chip" data-gesture="open">张掌 · 星云</span>
+            <span class="cam-chip" data-gesture="pinch">捏合 · 抓照</span>
+            <span class="cam-chip" data-gesture="countdown">3-2-1 · 烟花</span>
+          </div>
+        </aside>
+
+        <!-- LI AUTO 32:9 DUAL-SCREEN CO-PILOT BLADE -->
+        <aside id="liauto-wing" class="glass-panel" aria-label="理想副驾全景互动卡">
+          <div class="blade-head">
+            <div class="blade-title-group">
+              <span class="blade-eyebrow">LI AUTO · CO-PILOT</span>
+              <h2 class="blade-title">副驾全景星穹</h2>
+            </div>
+            <button type="button" id="btn-liauto-collapse" class="circle-btn" aria-label="收起副驾面板">
+              <span data-icon="close" data-size="14"></span>
+            </button>
+          </div>
+          <div class="liauto-blessing">
+            <div id="liauto-title" class="liauto-blessing-title">Happy New Year</div>
+            <div id="liauto-to" class="liauto-blessing-to">TO: 亲爱的你</div>
+            <p id="liauto-lines" class="liauto-blessing-lines"></p>
+            <div class="liauto-blessing-foot">
+              <span id="liauto-sender">— 星穹之约 —</span>
+              <span id="liauto-theme-pill" class="mono">赤金烈焰</span>
+            </div>
+          </div>
+          <div class="liauto-grid">
+            <button type="button" id="btn-liauto-climax" class="liauto-touch-btn">
+              <span data-icon="flame" data-size="15"></span>
+              <span id="liauto-climax-label">烟花齐射</span>
+            </button>
+            <button type="button" id="btn-liauto-mode" class="liauto-touch-btn">
+              <span data-icon="layers" data-size="15"></span>
+              <span id="liauto-mode-label">星穹阵</span>
+            </button>
+            <button type="button" id="btn-liauto-music" class="liauto-touch-btn">
+              <span data-icon="music" data-size="15"></span>
+              <span>切换乐章</span>
+            </button>
+            <button type="button" id="btn-liauto-studio" class="liauto-touch-btn">
+              <span data-icon="sparkles" data-size="15"></span>
+              <span>创作定制</span>
+            </button>
+            <button type="button" id="btn-liauto-center" class="liauto-touch-btn span-2">
+              <span data-icon="monitor" data-size="15"></span>
+              <span>切换至带鱼屏居中视图</span>
+            </button>
+          </div>
+        </aside>
+        <button type="button" id="btn-liauto-restore" class="glass-bar" hidden>
+          <span data-icon="sparkles" data-size="14"></span>
+          <span>副驾互动卡</span>
         </button>
       </div>
-    </div>
 
-    <!-- WebGL2 Fallback Error Overlay -->
-    <div id="webgl-error" class="webgl-error hidden" role="alert">
-      <div class="webgl-error-card">
-        <svg class="webgl-error-icon" viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-          <path d="M24 6l4.8 13.2L42 24l-13.2 4.8L24 42l-4.8-13.2L6 24l13.2-4.8L24 6z" />
-        </svg>
-        <h2>当前环境暂不支持 WebGL2 渲染</h2>
-        <p>
-          Celestial Noel 需要支持 WebGL2 的现代浏览器与硬件加速功能以呈现电影级粒子星穹。请开启浏览器硬件加速，或使用最新版 Chrome / Edge / Safari 访问。
-        </p>
+      <!-- GESTURE RETICLE -->
+      <div id="gesture-reticle" class="hidden" aria-hidden="true"></div>
+
+      <!-- CALLIGRAPHIC OPENING GREETING CARD (Shared link invitation & preview) -->
+      <div id="blessing-finale-overlay" class="hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-label="专属星穹贺卡">
+        <div class="finale-card glass-panel">
+          <span id="finale-eyebrow" class="finale-eyebrow">STARFALL INVITATION</span>
+          <h2 id="finale-heading" class="finale-heading">Happy New Year</h2>
+          <div id="finale-to" class="finale-to">TO: 亲爱的你</div>
+          <div id="finale-lines" class="finale-lines"></div>
+          <div class="finale-divider" aria-hidden="true"></div>
+          <div id="finale-sender" class="finale-sender">— 星穹之约 —</div>
+          <div class="finale-cta-row">
+            <button type="button" id="btn-finale-enter-audio" class="atelier-btn">
+              <span data-icon="music" data-size="14"></span>
+              <span>开启音乐 · 步入星穹</span>
+            </button>
+            <button type="button" id="btn-finale-close" class="ghost-btn">静默观赏</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TOAST NOTIFICATION -->
+      <div id="toast" class="glass-bar" role="status" aria-live="polite" hidden>
+        <span id="toast-icon" data-icon="sparkles" data-size="14"></span>
+        <img id="toast-thumb" alt="" />
+        <div>
+          <span id="toast-text"></span>
+          <small id="toast-sub" class="mono"></small>
+        </div>
+      </div>
+
+      <!-- FIRST-PAINT LOADING CURTAIN (24-cell segmented rail) -->
+      <div id="curtain" aria-label="正在点亮星落剧场">
+        <div class="loading-card">
+          <strong>STARFALL</strong>
+          <span id="load-pct" class="load-pct">0%</span>
+          <div id="load-rail" class="rail" aria-hidden="true"></div>
+          <span id="load-stage" class="load-stage">正在初始化 WebGPU / WebGL2 光影引擎…</span>
+        </div>
+      </div>
+
+      <!-- FATAL GRAPHICS FALLBACK -->
+      <div id="webgl-error" hidden role="alert">
+        <div class="error-card glass-panel">
+          <h2>无法启动 Starfall 星落剧场</h2>
+          <p id="webgl-error-text">请使用支持 WebGPU 或 WebGL2 的最新版 Chrome、Edge、Safari 或 Firefox，并确认已开启硬件加速。</p>
+        </div>
       </div>
     </div>
 

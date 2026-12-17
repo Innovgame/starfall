@@ -1,39 +1,75 @@
 import type { BlessingConfig } from '../types';
 
+export interface BlessingFinaleOptions {
+  eyebrow?: string;
+  showAudioCta?: boolean;
+  onEnterWithAudio?: () => void;
+}
+
 export class BlessingFinale {
-  private overlayEl: HTMLElement | null;
-  private toEl: HTMLElement | null;
-  private linesEl: HTMLElement | null;
-  private senderEl: HTMLElement | null;
-  private closeBtn: HTMLButtonElement | null;
-  private cardEl: HTMLElement | null;
+  private readonly overlayEl: HTMLElement | null;
+  private readonly eyebrowEl: HTMLElement | null;
+  private readonly headingEl: HTMLElement | null;
+  private readonly toEl: HTMLElement | null;
+  private readonly linesEl: HTMLElement | null;
+  private readonly senderEl: HTMLElement | null;
+  private readonly closeBtn: HTMLButtonElement | null;
+  private readonly enterAudioBtn: HTMLButtonElement | null;
+  private readonly cardEl: HTMLElement | null;
 
   private visible = false;
   private hideTimer: number | null = null;
-  private readonly handleOverlayClick: () => void;
+  private onEnterWithAudio: (() => void) | null = null;
+
+  private readonly handleBackdropClick: (e: MouseEvent) => void;
+  private readonly handleCloseClick: () => void;
+  private readonly handleAudioEnterClick: () => void;
 
   constructor() {
     this.overlayEl = document.getElementById('blessing-finale-overlay');
+    this.eyebrowEl = document.getElementById('finale-eyebrow');
+    this.headingEl = document.getElementById('finale-heading');
     this.toEl = document.getElementById('finale-to');
     this.linesEl = document.getElementById('finale-lines');
     this.senderEl = document.getElementById('finale-sender');
     this.closeBtn = document.getElementById('btn-finale-close') as HTMLButtonElement | null;
+    this.enterAudioBtn = document.getElementById('btn-finale-enter-audio') as HTMLButtonElement | null;
     this.cardEl = this.overlayEl?.querySelector('.finale-card') ?? null;
 
-    this.handleOverlayClick = () => {
+    this.handleBackdropClick = (e: MouseEvent) => {
+      if (e.target === this.overlayEl) this.hide();
+    };
+    this.handleCloseClick = () => {
       this.hide();
     };
+    this.handleAudioEnterClick = () => {
+      const cb = this.onEnterWithAudio;
+      this.hide();
+      cb?.();
+    };
 
-    this.overlayEl?.addEventListener('click', this.handleOverlayClick);
-    this.closeBtn?.addEventListener('click', this.handleOverlayClick);
+    this.overlayEl?.addEventListener('click', this.handleBackdropClick);
+    this.closeBtn?.addEventListener('click', this.handleCloseClick);
+    this.enterAudioBtn?.addEventListener('click', this.handleAudioEnterClick);
   }
 
-  public show(blessing: BlessingConfig, autoHideMs?: number): void {
+  public show(blessing: BlessingConfig, autoHideMs?: number, options?: BlessingFinaleOptions): void {
     if (!this.overlayEl || !this.toEl || !this.linesEl || !this.senderEl) return;
 
     this.clearTimer();
+    this.onEnterWithAudio = options?.onEnterWithAudio ?? null;
 
-    // Populate content
+    if (this.eyebrowEl) {
+      this.eyebrowEl.textContent = options?.eyebrow ?? 'STARFALL INVITATION';
+    }
+
+    if (this.headingEl) {
+      const title = blessing.greetingTitle || 'Happy New Year';
+      const isAscii = /^[\x20-\x7E]+$/.test(title);
+      this.headingEl.textContent = title;
+      this.headingEl.classList.toggle('is-cjk', !isAscii);
+    }
+
     this.toEl.textContent = blessing.to || 'TO: 亲爱的你';
     this.linesEl.innerHTML = '';
 
@@ -46,15 +82,15 @@ export class BlessingFinale {
       this.linesEl?.appendChild(p);
     });
 
-    const senderDelaySec = 0.55 + cleanLines.length * 0.36;
-    if (this.cardEl) {
-      this.cardEl.style.setProperty('--sender-delay', `${senderDelaySec.toFixed(2)}s`);
-      this.cardEl.style.setProperty('--dismiss-delay', `${(senderDelaySec + 0.38).toFixed(2)}s`);
-    }
-
     this.senderEl.textContent = blessing.sender ? `— ${blessing.sender} —` : '';
 
-    // Restart CSS entrance animations cleanly on repeated previews
+    if (this.enterAudioBtn) {
+      this.enterAudioBtn.hidden = !(options?.showAudioCta ?? false);
+    }
+    if (this.closeBtn) {
+      this.closeBtn.textContent = options?.showAudioCta ? '静默观赏' : '继续漫游星穹';
+    }
+
     if (this.cardEl) {
       this.overlayEl.classList.add('hidden');
       void this.cardEl.offsetWidth;
@@ -65,9 +101,7 @@ export class BlessingFinale {
     this.visible = true;
 
     if (typeof autoHideMs === 'number' && autoHideMs > 0) {
-      this.hideTimer = window.setTimeout(() => {
-        this.hide();
-      }, autoHideMs);
+      this.hideTimer = window.setTimeout(() => this.hide(), autoHideMs);
     }
   }
 
@@ -85,8 +119,9 @@ export class BlessingFinale {
 
   public dispose(): void {
     this.clearTimer();
-    this.overlayEl?.removeEventListener('click', this.handleOverlayClick);
-    this.closeBtn?.removeEventListener('click', this.handleOverlayClick);
+    this.overlayEl?.removeEventListener('click', this.handleBackdropClick);
+    this.closeBtn?.removeEventListener('click', this.handleCloseClick);
+    this.enterAudioBtn?.removeEventListener('click', this.handleAudioEnterClick);
   }
 
   private clearTimer(): void {

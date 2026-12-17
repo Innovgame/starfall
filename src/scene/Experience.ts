@@ -81,6 +81,8 @@ export class Experience implements ExperienceAPI {
   private displayLayoutMode: DisplayLayoutMode = 'auto';
   private effectiveLayout: EffectiveDisplayLayout = 'standard';
   private viewOffsetRatio = 0; // smooth 0 -> 0.22 for Li Auto dual-screen left-screen alignment
+  private bladeOpen = false;
+  private modeSteps = { newyear: 0, snow: 0, meteor: 0 };
   private wideSpanValue = 1;
 
   private introElapsed = 0;
@@ -477,12 +479,15 @@ export class Experience implements ExperienceAPI {
     // 4. Audio reactive FFT analysis
     const audio = this.sound.getReactiveData();
 
-    // 4.5 Smooth panoramic & Li Auto dual-screen frustum offset interpolation
+    // 4.5 Smooth panoramic, Li Auto dual-screen & left-blade frustum offset interpolation
+    const desktopWidth = Math.max(1, window.innerWidth);
     const targetOffset =
       this.effectiveLayout === 'liauto-dual' &&
       (this.activeScene !== 'christmas' || this.mode === 'tree')
         ? 0.215
-        : 0;
+        : this.bladeOpen && desktopWidth >= 768 && this.effectiveLayout !== 'liauto-dual'
+          ? -Math.min(180, desktopWidth * 0.125) / desktopWidth
+          : 0;
     const targetWideSpan =
       this.effectiveLayout === 'liauto-dual'
         ? 1.68
@@ -864,20 +869,23 @@ export class Experience implements ExperienceAPI {
   public toggleMode(): SceneMode {
     if (this.activeScene === 'newyear') {
       const formationName = this.newYearStage.cycleDroneFormation();
+      this.modeSteps.newyear = (this.modeSteps.newyear + 1) % 4;
       this.shockwave = Math.max(this.shockwave, 0.38);
-      this.callbacks.onStatus?.(`✦ 无人机星光矩阵已变换：${formationName}`);
+      this.callbacks.onStatus?.(`无人机星光矩阵：${formationName}`);
       return this.mode;
     }
     if (this.activeScene === 'meteor') {
       const intensityLabel = this.meteorStage.cycleShowerIntensity();
+      this.modeSteps.meteor = (this.modeSteps.meteor + 1) % 3;
       this.shockwave = Math.max(this.shockwave, 0.3);
-      this.callbacks.onStatus?.(`🌠 流星雨强度已切换：${intensityLabel}`);
+      this.callbacks.onStatus?.(`流星雨强度：${intensityLabel}`);
       return this.mode;
     }
     if (this.activeScene === 'snow') {
       const weatherLabel = this.snowStage.cycleWeatherMode();
+      this.modeSteps.snow = (this.modeSteps.snow + 1) % 3;
       this.shockwave = Math.max(this.shockwave, 0.28);
-      this.callbacks.onStatus?.(`❄️ 冬夜风雪已切换：${weatherLabel}`);
+      this.callbacks.onStatus?.(`冬夜风雪：${weatherLabel}`);
       return this.mode;
     }
     const next: SceneMode = this.mode === 'tree' ? 'nebula' : 'tree';
@@ -887,6 +895,27 @@ export class Experience implements ExperienceAPI {
 
   public getMode(): SceneMode {
     return this.mode;
+  }
+
+  public getSceneModeInfo() {
+    if (this.activeScene === 'newyear') {
+      const step = this.modeSteps.newyear;
+      return { label: ['星穹阵', '2027 阵', '祈福灯', '贺岁阵'][step], step, total: 4, active: step > 0 };
+    }
+    if (this.activeScene === 'snow') {
+      const step = this.modeSteps.snow;
+      return { label: ['微雪', '纷雪', '暴雪'][step], step, total: 3, active: step > 0 };
+    }
+    if (this.activeScene === 'meteor') {
+      const step = this.modeSteps.meteor;
+      return { label: ['静谧', '爆发', '暴雨'][step], step, total: 3, active: step > 0 };
+    }
+    const isNebula = this.mode === 'nebula';
+    return { label: isNebula ? '星云' : '聚树', step: isNebula ? 1 : 0, total: 2, active: isNebula };
+  }
+
+  public setBladeOpen(open: boolean): void {
+    this.bladeOpen = open;
   }
 
   public setAutoRotate(enabled: boolean): void {

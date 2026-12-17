@@ -13,7 +13,7 @@ export function bough(tier: number, arm: number, reach: number) {
   return { angle, radius, y };
 }
 
-function buildTree(count: number) {
+export function buildTree(count: number, diskPlane: 'tilted' | 'flat' = 'tilted') {
   let seed = 42037;
   const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
   const spread = () => rand() + rand() + rand() - 1.5;
@@ -83,9 +83,11 @@ function buildTree(count: number) {
       y = spread() * (1 + 2 * distance) + Math.sin(a * 2 + r * .28) * .44;
       if (rand() < .16) { x = spread() * 3.6; z = spread() * 1.6; y = spread() * 1.55; }
       // Tilt the disk so an orbit at eye level sees both the arms and their thickness.
-      const oldZ = z;
-      z = .8 * z - .6 * y;
-      y = .6 * oldZ + .8 * y;
+      if (diskPlane === 'tilted') {
+        const oldZ = z;
+        z = .8 * z - .6 * y;
+        y = .6 * oldZ + .8 * y;
+      }
     }
     galaxy[i * 3] = x; galaxy[i * 3 + 1] = y; galaxy[i * 3 + 2] = z;
     profile[i * 3 + 2] = Math.round(255 * Math.min(1, Math.hypot(x, y, z) / 22));

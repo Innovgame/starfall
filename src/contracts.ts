@@ -14,6 +14,19 @@ import type {
   ThemeId,
 } from './types';
 
+export interface SceneModeInfo {
+  label: string;
+  step: number;
+  total: number;
+  active: boolean;
+}
+
+export interface TrackSummary {
+  id: string;
+  title: string;
+  subtitle: string;
+}
+
 export interface ExperienceCallbacks {
   onStatus?: (message: string) => void;
   onIntroComplete?: () => void;
@@ -38,6 +51,8 @@ export interface ExperienceAPI {
   setMode(mode: SceneMode): void;
   toggleMode(): SceneMode;
   getMode(): SceneMode;
+  getSceneModeInfo(): SceneModeInfo;
+  setBladeOpen(open: boolean): void;
   setAutoRotate(enabled: boolean): void;
   isAutoRotate(): boolean;
   setCinemaMode(enabled: boolean): void;
@@ -70,6 +85,9 @@ export interface SoundEngineAPI {
   enable(): Promise<boolean>;
   disable(): void;
   nextTrack(): { title: string; subtitle: string };
+  selectTrack(index: number): { title: string; subtitle: string };
+  getTrackIndex(): number;
+  getTracks(): ReadonlyArray<TrackSummary>;
   getCurrentTrackInfo(): { title: string; subtitle: string };
   getReactiveData(): AudioReactiveData;
   playSparkChime(pitchVariance?: number): void;

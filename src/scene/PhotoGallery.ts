@@ -729,6 +729,7 @@ export class PhotoGallery {
 
   // Reusable scratch math objects (zero per-frame GC)
   private readonly tmpCamForward = new THREE.Vector3();
+  private readonly tmpViewPos = new THREE.Vector3();
   private readonly tmpTargetPos = new THREE.Vector3();
   private readonly tmpOrbitPos = new THREE.Vector3();
   private readonly tmpTiltEuler = new THREE.Euler(0.24, 0, 0.14);
@@ -821,7 +822,9 @@ export class PhotoGallery {
 
     // Responsive focus inspection scale so medallion never clips on portrait mobile screens
     const aspectFit = Math.min(1, camera.aspect * 0.92);
-    const heroScale = 1.48 * Math.max(0.68, aspectFit);
+    const halfWidthPerDepth = 1 / camera.projectionMatrix.elements[0];
+    const heroScale = Math.min(1.48 * Math.max(0.68, aspectFit), 5.2 * halfWidthPerDepth * .8);
+    const narrow = 1 - smoothstep(.86, 1.40, camera.aspect);
 
     for (let i = 0; i < this.entries.length; i++) {
       const entry = this.entries[i];
@@ -851,6 +854,15 @@ export class PhotoGallery {
         this.tmpTargetPos.y += Math.sin(time * 1.4) * 0.045;
       } else {
         this.tmpTargetPos.copy(this.tmpOrbitPos);
+        if (narrow > 0) {
+          // Fit the orbit to the frustum at each photo's depth. Lift the far side on phones.
+          const view = this.tmpViewPos.copy(this.tmpOrbitPos).applyMatrix4(camera.matrixWorldInverse);
+          const room = Math.max(0, -view.z * halfWidthPerDepth * .94 - 1.2);
+          const farSide = -view.z - camera.position.length();
+          view.x *= Math.min(1, room / radius);
+          view.y += farSide * .27;
+          this.tmpTargetPos.lerp(view.applyMatrix4(camera.matrixWorld), narrow);
+        }
       }
 
       if (!entry.initializedPosition) {

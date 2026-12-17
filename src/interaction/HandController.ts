@@ -25,12 +25,12 @@ const HAND_CONNECTIONS: ReadonlyArray<[number, number]> = [
 
 const GESTURE_LABELS: Record<GestureType, string> = {
   none: '等待检测',
-  fist: '✊ 聚拢成树',
-  open: '🖐 散作星云',
-  pinch: '🤏 捏合抓照',
+  fist: '聚拢成树',
+  open: '散作星云',
+  pinch: '捏合抓照',
   'countdown-3': '3 · 烟花倒数',
   'countdown-2': '2 · 准备绽放',
-  'countdown-1': '1 · 星穹烟花!',
+  'countdown-1': '1 · 盛典绽放',
 };
 
 function dist2D(a: NormalizedLandmark, b: NormalizedLandmark): number {

@@ -82,12 +82,15 @@ function sprites(name: string, count: number, position: Expr, size: Expr, color:
 function starlight(diamond: Expr = float(0), blur: Expr = float(0)) {
   const p = abs(uv().mul(2).sub(1));
   const r2 = dot(p, p);
-  const halo = exp(r2.mul(-5.0)).mul(0.20).add(exp(r2.mul(-20.0)).mul(0.94));
-  const rays = exp(min(p.x, p.y).mul(-36.0)).mul(pow(max(p.x, p.y).oneMinus().max(0), 2));
-  const core = smoothstep(0.035, 0.26, p.x.add(p.y)).oneMinus();
-  const star = mix(halo, halo.mul(0.35).add(core).add(rays.mul(0.82)), diamond);
-  const disc = smoothstep(0.52, 0.98, r2).oneMinus().add(gaussian(r2.sub(0.78).mul(9)).mul(0.42));
-  return mix(star, disc.mul(0.14), blur);
+  const halo = exp(r2.mul(-5.2)).mul(0.22).add(exp(r2.mul(-22.0)).mul(0.96));
+  const raysMain = exp(min(p.x, p.y).mul(-38.0)).mul(pow(max(p.x, p.y).oneMinus().max(0), 2));
+  const d1 = abs(p.x.sub(p.y)).mul(0.7071);
+  const d2 = p.x.add(p.y).mul(0.7071);
+  const raysDiag = exp(d1.mul(-42.0)).mul(pow(d2.oneMinus().max(0), 2.4)).mul(0.36);
+  const core = smoothstep(0.035, 0.25, p.x.add(p.y)).oneMinus();
+  const star = mix(halo, halo.mul(0.34).add(core).add(raysMain.mul(0.86)).add(raysDiag), diamond);
+  const disc = smoothstep(0.56, 0.96, r2).oneMinus().mul(0.78).add(gaussian(r2.sub(0.80).mul(11)).mul(0.62));
+  return mix(star, disc.mul(0.16), blur);
 }
 
 // Deep velvet obsidian-sapphire cosmos with crisp, restrained diagonal Milky Way & dark dust rift!
@@ -997,22 +1000,25 @@ function cosmicAtmosphereAndLake(
   const water = new THREE.MeshBasicNodeMaterial(ADDITIVE);
   const p = positionWorld.xz;
   const chop = mx_fractal_noise_float(vec3(p.x.mul(0.68), p.y.mul(3.4), time.mul(0.30)), 3);
-  const waves = chop.add(sin(p.y.mul(12).add(p.x).sub(time)).mul(0.14));
+  const capillary = mx_fractal_noise_float(vec3(p.x.mul(2.1).add(time.mul(0.12)), p.y.mul(8.4), time.mul(0.22)), 2);
+  const waves = chop.add(sin(p.y.mul(12).add(p.x).sub(time)).mul(0.14)).add(capillary.mul(0.22));
   const eye = cameraPosition.y.sub(WATER_Y);
   const depth = cameraPosition.z.sub(p.y).max(0.1);
-  const ray = vec3(p.x.sub(cameraPosition.x).div(depth).add(waves.mul(0.010)), eye.div(depth).add(chop.mul(0.020)), -1);
+  const ray = vec3(p.x.sub(cameraPosition.x).div(depth).add(waves.mul(0.011)), eye.div(depth).add(chop.mul(0.020)), -1);
   const imageAt = (z: Expr) => ray.xy.mul(cameraPosition.z.sub(z)).add(vec2(cameraPosition.x, eye.negate()));
   const flicker = clamp(waves.add(0.48), 0, 1);
+  const viewDir = positionWorld.sub(cameraPosition).normalize();
+  const mirrorFresnel = pow(clamp(abs(viewDir.y)).oneMinus(), 3.2).mul(0.68).add(0.32);
 
   const gazeboPool = gaussian(length(p.sub(vec2(0, -14.2)).mul(vec2(0.14, 0.14))));
   const willowPool = gaussian(length(p.sub(vec2(5.1, -14.1)).mul(vec2(0.18, 0.16))));
   const edgeFade = smoothstep(55, 118, abs(p.x)).oneMinus().mul(smoothstep(-58, -22, p.y));
 
   let light: Expr = milkyWayRadiance(ray.normalize(), u)
-    .mul(0.40)
-    .add(vec3(0.010, 0.020, 0.048).mul(flicker))
-    .add(HONEY.mul(gazeboPool.mul(flicker.mul(0.65).add(0.35)).mul(0.22)))
-    .add(GOLD.mul(willowPool.mul(flicker.mul(0.65).add(0.35)).mul(0.16)));
+    .mul(mirrorFresnel.mul(0.52))
+    .add(vec3(0.009, 0.019, 0.048).mul(flicker))
+    .add(HONEY.mul(gazeboPool.mul(flicker.mul(0.65).add(0.35)).mul(0.24)))
+    .add(GOLD.mul(willowPool.mul(flicker.mul(0.65).add(0.35)).mul(0.18)));
 
   for (const sLantern of STATIC_LANTERNS.slice(0, 4)) {
     const lx = float(sLantern.x).mul(archSpan);
@@ -1025,10 +1031,11 @@ function cosmicAtmosphereAndLake(
     light = light.add(GOLD.mul(colStreak.mul(0.52).add(pulseRing.mul(ringEnv).mul(0.12))));
   }
 
+  const crest = pow(clamp(waves.mul(0.85).add(0.48)), 3);
   u.uMetFlashPos.forEach((pos, i) => {
     const d = imageAt(pos.z).sub(vec2(pos.x, pos.y.sub(WATER_Y)));
-    const glint = gaussian(d.x.mul(0.82)).mul(gaussian(d.y.mul(0.16))).mul(flicker.mul(0.75).add(0.25));
-    light = light.add(u.uMetFlashColor[i].mul(glint).mul(0.66));
+    const glint = gaussian(d.x.add(capillary.mul(0.48)).mul(1.12)).mul(gaussian(d.y.mul(0.18)));
+    light = light.add(u.uMetFlashColor[i].mul(glint).mul(crest.mul(1.12).add(0.085)).mul(mirrorFresnel));
   });
 
   for (const lamp of u.wishes) {
@@ -1059,7 +1066,7 @@ function cosmicAtmosphereAndLake(
     48,
     vec3(driftX, float(WATER_Y + 1.05).add(ms.y.mul(1.4)), mix(float(-42.0), float(-22.0), ms.z)),
     vec2(ms.w.mul(9.0).add(7.0), ms.w.mul(1.8).add(1.3)),
-    vec3(0.09, 0.17, 0.32).mul(0.22),
+    vec3(0.09, 0.17, 0.32).mul(0.13),
     soft,
   );
   mist.renderOrder = -6;
@@ -1126,28 +1133,40 @@ export function createPerseidMeteorShower(
   const fade = smoothstep(0, 0.09, age).mul(smoothstep(flight, flight.mul(1.80), age).oneMinus());
   const width = big.mul(0.88).add(wish.mul(0.28)).add(0.38).mul(fade);
   const extent = length(line).add(width.mul(3.0));
-  const along = uv().x.sub(0.5).mul(varying(extent)).add(varying(length(line)).mul(0.5));
-  const s = clamp(along.div(varying(length(line)).max(0.001)), 0, 1);
+  // Pack the per-trail values into two interpolators, including the wake phase.
+  const dimensions = varying(vec3(extent, length(line), width));
+  const along = uv().x.sub(0.5).mul(dimensions.x).add(dimensions.y.mul(0.5));
+  const s = clamp(along.div(dimensions.y.max(0.001)), 0, 1);
   const cross = abs(q.y).mul(3.2).div(s.mul(0.54).add(0.46));
-  const localX = along.sub(varying(length(line))).div(varying(width).max(0.001).mul(1.6));
+  const localX = along.sub(dimensions.y).div(dimensions.z.max(0.001).mul(1.6));
   const headUV = vec2(localX, q.y);
   const core = exp(dot(headUV, headUV).mul(-18)).mul(3.8).add(gaussian(localX.mul(48)).mul(gaussian(q.y.mul(2.4))).mul(0.65));
   const fire = smoothstep(0.91, 1.03, age.div(flight)).oneMinus();
 
   const hueHash = fract(sin(a.x.mul(12.9898).add(a.y.mul(78.233))).mul(43758.5453));
+  const params = varying(vec4(hueHash, big, wish, fire));
   const stdPlasma = mix(
-    mix(vec3(0.08, 1.0, 0.84), vec3(0.68, 0.22, 1.0), smoothstep(0.42, 0.65, varying(hueHash))),
+    mix(vec3(0.08, 1.0, 0.84), vec3(0.68, 0.22, 1.0), smoothstep(0.42, 0.65, params.x)),
     vec3(0.24, 0.90, 1.0),
     s,
   );
-  const bolidePlasma = mix(vec3(0.14, 0.88, 1.0), vec3(1.0, 0.56, 0.10), smoothstep(0.58, 0.96, s));
-  const hue = mix(mix(stdPlasma, bolidePlasma, varying(big)), GOLD, varying(wish));
-  const strand = hue
-    .mul(gaussian(cross.mul(2.6)).mul(0.76))
-    .add(mix(hue, vec3(0.82, 0.96, 1.0), s).mul(gaussian(cross.mul(9.5)).mul(3.2)))
-    .mul(s.mul(s));
-  const headCol = mix(mix(vec3(0.52, 0.94, 1.0), vec3(1.0, 0.66, 0.16), varying(big)), GOLD, varying(wish));
-  const glow = headCol.mul(core.mul(varying(fire)));
+  // Authentic O[I] 557.7nm ionized oxygen emerald-cyan wake behind incandescent white-gold bolide core
+  const bolidePlasma = mix(
+    mix(vec3(0.12, 0.96, 0.72), vec3(0.24, 0.90, 1.0), smoothstep(0.18, 0.55, s)),
+    vec3(1.0, 0.62, 0.14),
+    smoothstep(0.62, 0.96, s),
+  );
+  const hue = mix(mix(stdPlasma, bolidePlasma, params.y), GOLD, params.z);
+  // The ion wake lingers and drifts off the flight path while the incandescent tip stays sharp.
+  const wakeAge = s.oneMinus();
+  const eddy = sin(s.mul(16).add(params.x.mul(32)).sub(t.mul(3.2)));
+  const wakeOffset = q.y.add(eddy.mul(wakeAge).mul(0.16));
+  const wake = gaussian(wakeOffset.mul(5.4)).mul(wakeAge).mul(s).mul(params.y.mul(0.66).add(0.26));
+  const strand = hue.mul(gaussian(cross.mul(2.4)).mul(0.72))
+    .add(mix(hue, vec3(0.92, 0.98, 1.0), s).mul(gaussian(cross.mul(9.5)).mul(2.45)))
+    .mul(s.mul(s)).add(hue.mul(wake));
+  const headCol = mix(mix(vec3(0.52, 0.94, 1.0), vec3(1.0, 0.66, 0.16), params.y), GOLD, params.z);
+  const glow = headCol.mul(core.mul(params.w));
   const trail = sprites(
     'Perseids Ion Trails',
     capacity,
@@ -1164,15 +1183,22 @@ export function createPerseidMeteorShower(
   const bSeed = seeds(1400);
   const elapsed = clamp(t.sub(impact.w), 0, 4.2);
   const flightTime = elapsed.div(elapsed.mul(0.76).add(1));
-  const debris = polar(bSeed.x.mul(TAU), bSeed.y.mul(14.5), bSeed.z.sub(0.52).mul(16.5));
+  // Sample a shell instead of a cylinder so the flash expands without flat top and bottom edges.
+  const elevation = bSeed.z.mul(2).sub(1);
+  const radius = sqrt(elevation.mul(elevation).oneMinus().max(0));
+  const speed = bSeed.y.mul(7.2).add(4.6);
+  const debris = polar(bSeed.x.mul(TAU), radius, elevation).mul(speed);
   const burst = impact.xyz.add(debris.mul(flightTime)).sub(vec3(0, elapsed.mul(elapsed).mul(0.92), 0));
   const burn = smoothstep(0, 0.055, elapsed).mul(smoothstep(0.16, bSeed.w.mul(2.5).add(0.55), elapsed).oneMinus());
+  const spread = smoothstep(0, 0.46, elapsed);
+  const sparkSize = bSeed.w.mul(0.20).add(0.13).mul(spread.mul(0.46).add(0.54));
+  const sparkTint = mix(GOLD, vec3(0.16, 0.78, 1.0), smoothstep(0.34, 0.64, bSeed.y));
   const bolideSparks = sprites(
     'Super Bolide Fragmentation',
     1400,
     burst,
-    burn.mul(0.46),
-    mix(GOLD, vec3(0.36, 0.92, 1.0), bSeed.w).mul(burn.mul(3.8)),
+    burn.mul(sparkSize),
+    sparkTint.mul(burn).mul(spread.mul(1.32).add(0.56)),
     starlight(float(0.68)),
   );
   bolideSparks.renderOrder = 7;
@@ -1182,7 +1208,7 @@ export function createPerseidMeteorShower(
   const shockLife = smoothstep(0, 0.04, shockElapsed).mul(smoothstep(0.35, 1.5, shockElapsed).oneMinus());
   const shockRad = shockElapsed.mul(11.5).add(0.6);
   const ringR = length(q);
-  const ringShape = gaussian(ringR.sub(0.84).mul(14)).mul(0.85).add(exp(ringR.mul(ringR).mul(-4.5)).mul(0.28));
+  const ringShape = gaussian(ringR.sub(0.84).mul(26)).mul(0.32).add(exp(ringR.mul(ringR).mul(-6.5)).mul(0.12));
   const shockRing = sprites(
     'Bolide Shockwave Ring',
     1,
@@ -1300,7 +1326,7 @@ export function createPerseidMeteorShower(
         u.uMetFlashColor[0].value.setRGB(0.60, 1.25, 2.0);
         if (pendingAge >= 0) {
           pending = false;
-          u.flash.value = u.shock.value = u.transition.value = 1;
+          u.flash.value = u.shock.value = 1;
           u.uMetFlashColor[0].value.setRGB(4.0, 2.5, 1.3);
           sound.playFireworkBurst(1);
         }
