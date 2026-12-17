@@ -13,7 +13,7 @@ const HOME = new THREE.Spherical(20.8, 1.46, .25);
 const HARBOR = new THREE.Spherical(22.8, 1.46, 0);
 const framing = {
   newyear: HARBOR, christmas: HOME,
-  meteor: new THREE.Spherical(22, 1.56, 0), snow: new THREE.Spherical(18, 1.5, .08),
+  meteor: new THREE.Spherical(21.5, 1.47, 0), snow: new THREE.Spherical(18.5, 1.49, .04),
 };
 const atmosphereLabels = {
   meteor: ['静谧流星雨', '英仙座大爆发', '史诗流星暴雨'],
@@ -169,14 +169,14 @@ export class WebGPUExperience implements ExperienceAPI {
     } else if (this.scene === 'snow' || this.scene === 'meteor') {
       const winter = this.scene === 'snow';
       const home = framing[this.scene];
-      height = winter ? -.62 - .88 * (1 - this.nodes.u.intro.value) : .72;
+      height = winter ? -.78 - .82 * (1 - this.nodes.u.intro.value) : -1.20;
       if (free && (this.rotate || this.cinema)) {
         target.theta = damp(target.theta, home.theta + (this.cinema ? .13 : .053) * Math.sin(t * .16), 1.45, dt);
         if (this.cinema) target.radius = damp(target.radius, home.radius + 1.5 * Math.sin(t * .21), 1.2, dt);
       }
       target.theta = clamp(target.theta, -.27, .27);
       target.phi = clamp(target.phi, 1.36, 1.64);
-      target.radius = clamp(target.radius, winter ? 13 : 18, winter ? 24 : 31);
+      target.radius = clamp(target.radius, winter ? 13 : 17, winter ? 24 : 31);
     } else if (free && !show && this.introElapsed < INTRO_SECONDS) {
       const crane = 1 - (1 - this.introElapsed / INTRO_SECONDS) ** 3;
       target.set(lerp(14.5, HOME.radius, crane), lerp(1.74, HOME.phi, crane), HOME.theta - 1.35 * (1 - crane));
@@ -450,14 +450,32 @@ export class WebGPUExperience implements ExperienceAPI {
   }
   isPhotoFocused() { return this.nodes.gallery.getFocusedPhoto() !== null; }
   scatterSparkAtNdc(x: number, y: number) {
-    if (!this.intersect(new THREE.Vector2(x, y))) return;
     if (this.scene === 'newyear') {
-      this.nodes.gala.launch(this.hit.x, Math.max(-3, this.hit.y), this.hit.z);
+      this.ray.setFromCamera(new THREE.Vector2(x, y), this.camera);
+      this.plane.set(this.normal.set(0, 0, 1), 13.5);
+      if (this.ray.ray.intersectPlane(this.plane, this.hit)) {
+        this.nodes.gala.launch(this.hit.x, Math.max(1.2, this.hit.y), this.hit.z);
+      }
       return;
     }
-    if (this.scene === 'meteor' || this.scene === 'snow') {
-      this.nodes[this.scene].tap(this.hit);
-      this.sound.playSparkChime(this.scene === 'snow' ? .16 : (y + 1) * .5);
+    if (this.scene === 'meteor') {
+      this.ray.setFromCamera(new THREE.Vector2(x, y), this.camera);
+      const waterHit = this.ray.ray.direction.y < -0.02
+        ? this.ray.ray.intersectPlane(this.plane.set(this.normal.set(0, 1, 0), 5.85), this.hit)
+        : null;
+      if (waterHit && this.hit.z < 18 && this.hit.z > -42) {
+        this.nodes.meteor.tap(this.hit);
+      } else {
+        this.plane.set(this.normal.set(0, 0, 1), 14);
+        if (this.ray.ray.intersectPlane(this.plane, this.hit)) this.nodes.meteor.tap(this.hit);
+      }
+      this.sound.playSparkChime((y + 1) * .5);
+      return;
+    }
+    if (!this.intersect(new THREE.Vector2(x, y))) return;
+    if (this.scene === 'snow') {
+      this.nodes.snow.tap(this.hit);
+      this.sound.playSparkChime(.16);
       return;
     }
     this.nodes.sparks.triggerAt(this.hit, this.colors);

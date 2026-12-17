@@ -24,7 +24,7 @@ export const SCENES: SceneMeta[] = [
     englishName: 'Grand New Year Gala',
     eyebrow: 'STARFALL · NEW YEAR GALA',
     defaultGreeting: 'Happy New Year',
-    subtitle: 'Starfall · 新年海湾盛典烟花',
+    subtitle: 'Starfall · 海灯盛世新年烟花',
     defaultFireworkText: '2027 新年快乐',
     recommendedTheme: 'solar-crimson',
     available: true,
