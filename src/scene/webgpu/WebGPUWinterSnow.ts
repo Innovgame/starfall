@@ -171,7 +171,7 @@ function arcticSkyAndAurora(group: THREE.Group, preset: QualityPreset, u: Winter
   stars.renderOrder = -95;
   group.add(stars);
 
-  // Delicate, luminous vertical-ray aurora curtains (matching Christmas aurora restraint!)
+  // A narrow luminous hem below each veil, with the folds drifting at different rates.
   const auroraMat = new THREE.MeshBasicNodeMaterial({ ...ADDITIVE, side: THREE.BackSide });
   const aDir = positionWorld.sub(cameraPosition).normalize();
   const azA = atan(aDir.x, aDir.z.negate());
@@ -179,18 +179,18 @@ function arcticSkyAndAurora(group: THREE.Group, preset: QualityPreset, u: Winter
   const smokeWindow = smoothstep(0.06, 0.26, abs(aDir.x.add(0.04))).mul(0.68).add(0.32);
   let sum: Expr = vec3(0);
   for (let i = 0; i < 4; i++) {
-    const a = azA.add(i * 0.72 - 0.14).add(aDir.y.mul(0.20));
-    const fold = a.mul(5.8).add(sin(a.mul(3.4).add(t)).mul(1.85)).add(t.mul(0.55));
+    const a = azA.add(i * 0.72 - 0.14).add(aDir.y.mul(0.10 + i * 0.05));
+    const fold = a.mul(6.4).add(sin(a.mul(4.1).add(t)).mul(1.92)).add(t.mul(0.34 + i * 0.14));
     const waviness = sin(fold).mul(0.062).add(sin(a.mul(14).sub(t.mul(1.1))).mul(0.020))
-      .add(sin(fold.mul(2.8).sub(t)).mul(0.009));
-    const h = aDir.y.sub(0.065 + i * 0.036).sub(waviness);
+      .add(sin(fold.mul(2.8).sub(t)).mul(0.014));
+    const h = aDir.y.sub(0.078 + i * 0.038).sub(waviness);
     const rays = a.mul(230).add(sin(fold).mul(26)).add(t.mul(6.0));
     const striae = pulse(rays).mul(pulse(rays.mul(0.43))).mul(0.58).add(0.42);
-    const veil = smoothstep(-0.012, 0.036, h)
+    const veil = smoothstep(-0.006, 0.024, h)
       .mul(exp(h.max(0).mul(-9.5)))
       .mul(pulse(fold.mul(0.58)).mul(0.84).add(0.16))
       .mul(striae);
-    const lowerEdge = gaussian(h.sub(0.022).mul(78)).mul(0.74);
+    const lowerEdge = gaussian(h.sub(0.018).mul(112)).mul(0.92);
     const lower = mix(AURORA_EMERALD, vec3(0.08, 0.84, 1.0), smoothstep(0.015, 0.12, h));
     const upperCrown = mix(AURORA_VIOLET, vec3(0.88, 0.22, 0.56), smoothstep(0.16, 0.28, h));
     const spectrum = mix(lower, upperCrown, smoothstep(0.065, 0.19, h))
@@ -199,7 +199,7 @@ function arcticSkyAndAurora(group: THREE.Group, preset: QualityPreset, u: Winter
   }
   const frontMask = smoothstep(-0.35, 0.45, aDir.z.negate());
   auroraMat.colorNode = sum
-    .mul(u.surge.mul(2.1).add(0.72))
+    .mul(u.surge.mul(1.68).add(0.72))
     .mul(frontMask)
     .mul(smokeWindow)
     .mul(smoothstep(0.05, 0.35, snowIntro));
@@ -289,7 +289,7 @@ function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
     }
   };
 
-  // 1. Exquisite High-Precision 3/4 Starlight Chalet (razor-crisp zero-jitter frost edges, V-truss filigree, stone chimney & curling embers)
+  // 1. Chalet in local coordinates, with a continuous snow cap over both roof slopes.
   const emitStarlightChalet = (budget: number) => {
     const cx = CHALET_X;
     const cy = GROUND_Y + 0.08;
@@ -318,7 +318,12 @@ function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
     const halfD = 4.05;
     const eaveH = 1.38;
 
-    // Helper: emit a razor-sharp zero-jitter architectural filigree line between two local 3D points
+    const roofW = halfW + 0.42;
+    const roofD = halfD + 0.32;
+    const snowDepth = (slope: number, z: number) =>
+      0.21 + 0.065 * Math.sin(z * 2.7 + slope * 5) + 0.035 * Math.cos(z * 5.3 - slope * 9)
+      + 0.12 * slope ** 6;
+
     const emitLine = (
       ax: number, ay: number, az: number,
       bx: number, by: number, bz: number,
@@ -338,37 +343,31 @@ function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
 
     for (let i = 0; i < budget; i++) {
       const pick = rand();
-      if (pick < 0.22) {
-        // RAZOR-CRISP ROOF & GABLE ARCHITECTURAL CONTOURS (zero-jitter frost-silver & warm-gold wireframe filigree!)
+      if (pick < 0.19) {
         const ePick = rand();
-        const roofW = halfW + 0.42;
-        const roofD = halfD + 0.32;
-        if (ePick < 0.18) {
-          // Main ridge crest beam
-          emitLine(0, ridgeH + 0.16, -roofD, 0, ridgeH + 0.16, roofD, 0.94, 0.98, 1.0, 2, 0.68, 0.24);
-        } else if (ePick < 0.44) {
-          // Front A-frame gable fascia (double-beaded frost & gold trim!)
-          const side = rand() < 0.5 ? -1 : 1;
-          const inner = rand() < 0.35;
-          const ox = inner ? side * (halfW - 0.05) : side * roofW;
-          const oy = inner ? eaveH - 0.02 : eaveH + 0.14;
-          const topY = inner ? ridgeH - 0.12 : ridgeH + 0.16;
-          emitLine(0, topY, roofD, ox, oy, roofD, inner ? 1.0 : 0.92, inner ? 0.72 : 0.97, inner ? 0.26 : 1.0, 2, 0.66, 0.32);
-        } else if (ePick < 0.60) {
-          // Left & right eave edges + rear left roof rake
-          const sub = rand();
-          if (sub < 0.55) emitLine(-roofW, eaveH + 0.14, -roofD, -roofW, eaveH + 0.14, roofD, 0.86, 0.95, 1.0, 2, 0.64, 0.25);
-          else if (sub < 0.80) emitLine(0, ridgeH + 0.16, -roofD, -roofW, eaveH + 0.14, -roofD, 0.72, 0.88, 1.0, 2, 0.58, 0.15);
-          else emitLine(roofW, eaveH + 0.14, -roofD, roofW, eaveH + 0.14, roofD, 0.76, 0.90, 1.0, 2, 0.56, 0.18);
-        } else if (ePick < 0.84) {
-          // Crisp golden V-truss cathedral window filigree, king-post, collar beam & mid transom!
+        const side = rand() < 0.5 ? -1 : 1;
+        if (ePick < 0.58) {
+          // A broken lip of powder on the rake, ridge and eaves, with a narrow shadow below it.
+          const rake = ePick < 0.32;
+          const slope = rake ? rand() : ePick < 0.44 ? 0 : 1;
+          const z = rake ? roofD : (rand() * 2 - 1) * roofD;
+          const depth = snowDepth(slope, z);
+          const roll = rand();
+          const edge = roll > 0.68;
+          pushLocal(
+            side * slope * roofW + spread() * 0.075,
+            ridgeH - slope * (ridgeH - eaveH) + depth * roll,
+            z + spread() * 0.09,
+            edge ? 0.82 : 0.32, edge ? 0.95 : 0.61, 1,
+            edge ? 2 : 0, 0.82 + rand() * 0.36, 0.18,
+          );
+        } else if (ePick < 0.78) {
+          const zF = halfD;
           const m = rand();
-          const zF = halfD + 0.02;
-          if (m < 0.20) emitLine(0, 2.70, zF, 0, ridgeH - 0.26, zF, 1.0, 0.66, 0.18, 2, 0.56, 0.45);
-          else if (m < 0.38) emitLine(-1.72, 4.55, zF, 1.72, 4.55, zF, 1.0, 0.66, 0.18, 2, 0.56, 0.45);
-          else if (m < 0.58) emitLine(-halfW * 0.82, 2.70, zF, halfW * 0.82, 2.70, zF, 1.0, 0.68, 0.20, 2, 0.58, 0.50);
-          else if (m < 0.79) emitLine(0, 2.70, zF, -1.25, 4.55, zF, 1.0, 0.64, 0.16, 2, 0.54, 0.45);
-          else emitLine(0, 2.70, zF, 1.25, 4.55, zF, 1.0, 0.64, 0.16, 2, 0.54, 0.45);
+          if (m < 0.22) emitLine(0, 2.70, zF, 0, ridgeH - 0.3, zF, 1, 0.65, 0.24, 2, 0.58);
+          else if (m < 0.42) emitLine(-1.47, 4.55, zF, 1.47, 4.55, zF, 1, 0.69, 0.26, 2, 0.54);
+          else if (m < 0.70) emitLine(-2.84, 2.70, zF, 2.84, 2.70, zF, 1, 0.72, 0.32, 2, 0.66);
+          else emitLine(side * 1.18, 2.70, zF, side * 1.18, 4.96, zF, 1, 0.64, 0.22, 2, 0.54);
         } else {
           // Ground floor doorway frame, parlor window frames & lower-left log corner lines
           const g = rand();
@@ -398,31 +397,24 @@ function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
             emitLine(-halfW + 0.12, ly, -halfD + 0.1, -halfW + 0.12, ly, halfD, 0.68, 0.48, 0.30, 0, 0.54, 0.18);
           }
         }
-      } else if (pick < 0.42) {
-        // Silky frost-silver snow roof surface dusting
-        const side = rand() < 0.72 ? -1 : 1;
-        const u = Math.pow(rand(), 0.78);
-        const v = (rand() - 0.5) * 2;
-        const rx = side * (1 - u) * (halfW + 0.42);
-        const ry = eaveH + u * (ridgeH - eaveH) + 0.14;
-        const rz = v * (halfD + 0.32);
-        const isSpark = rand() < 0.08;
-        const warmKiss = v > 0.72 ? (v - 0.72) * 1.3 : 0;
+      } else if (pick < 0.46) {
+        // Keep more powder on the camera-facing slope. Long, wind-scoured patches vary its density.
+        const side = rand() < 0.85 ? -1 : 1;
+        const slope = rand();
+        const z = (rand() * 2 - 1) * roofD;
+        const drift = 0.5 + 0.5 * Math.sin(z * 3.4 + slope * 3.2 + Math.sin(z * 1.7));
+        const sparkle = rand() < 0.045;
         pushLocal(
-          rx + spread() * 0.03,
-          ry + rand() * 0.14,
-          rz + spread() * 0.03,
-          Math.min(1, 0.56 + warmKiss * 0.40),
-          Math.min(1, 0.80 - warmKiss * 0.06),
-          Math.max(0.42, 1.0 - warmKiss * 0.48),
-          isSpark ? 3 : 0,
-          isSpark ? 0.92 + rand() * 0.34 : 0.56 + rand() * 0.30,
-          0.18,
+          side * slope * roofW,
+          ridgeH - slope * (ridgeH - eaveH) + snowDepth(slope, z) + spread() * 0.08,
+          z,
+          0.42 + drift * 0.30, 0.70 + drift * 0.22, 1,
+          sparkle ? 3 : 0, 0.86 + 0.34 * drift + rand() * 0.22, 0.14,
         );
-      } else if (pick < 0.48) {
+      } else if (pick < 0.485) {
         // Delicate dripping crystal icicles along left eave
         const vz = (rand() - 0.5) * (halfD * 2.02);
-        const len = 0.26 + 0.58 * Math.pow(Math.sin(vz * 4.4) * 0.5 + 0.5, 1.6);
+        const len = 0.14 + 0.51 * Math.pow(Math.sin(vz * 4.4) * 0.5 + 0.5, 1.6);
         const drop = Math.pow(rand(), 0.72) * len;
         const isTip = drop > len * 0.74;
         pushLocal(
@@ -433,7 +425,7 @@ function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
           isTip ? 0.98 : 0.90,
           1.0,
           isTip ? 3 : 2,
-          isTip ? 0.90 + rand() * 0.32 : 0.54 + rand() * 0.24,
+          isTip ? 0.76 + rand() * 0.24 : 0.50 + rand() * 0.22,
           0.22,
         );
       } else if (pick < 0.72) {
@@ -451,29 +443,27 @@ function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
           const wy = baseY + r1 * (topY - baseY);
           const maxSpan = (1 - r1) * (halfW * 0.72);
           const wx = ((r2 / Math.max(0.001, 1 - r1)) * 2 - 1) * maxSpan;
-          const onTruss =
-            Math.abs(wx) < 0.11 ||
-            Math.abs(wy - 4.55) < 0.10 ||
-            (Math.abs(Math.abs(wx) - (wy - baseY) * 0.62) < 0.10 && wy < 4.75);
-          if (onTruss) continue;
+          // Leave negative space on both sides of the fine mullions, even in portrait.
+          if (Math.abs(wx) < 0.14 || Math.abs(wy - 4.55) < 0.115 ||
+            Math.abs(Math.abs(wx) - 1.18) < 0.11 || Math.abs(wy - 3.59) < 0.07) continue;
           const hearth = Math.exp(-(((wx * 0.48) ** 2) + (((wy - 3.55) * 0.38) ** 2)));
           const isSpark = rand() < 0.08;
           pushLocal(
             wx + spread() * 0.025,
             wy + spread() * 0.025,
-            halfD - 0.05 - rand() * 0.14,
+            halfD - 0.025 - rand() * 0.035,
             1.0,
             isSpark ? 0.78 : 0.42 + hearth * 0.24,
             isSpark ? 0.26 : 0.05 + hearth * 0.09,
             isSpark ? 3 : 1,
-            isSpark ? 0.88 + rand() * 0.32 : 0.64 + rand() * 0.30,
-            0.85,
+            isSpark ? 0.88 + rand() * 0.32 : 0.84 + rand() * 0.34,
+            0.72,
           );
         } else {
           const side = rand() < 0.5 ? -1 : 1;
           const wx = side * (0.90 + rand() * 1.54);
           const wy = 0.72 + rand() * 1.56;
-          if (Math.abs(Math.abs(wx) - 1.67) < 0.06 || Math.abs(wy - 1.50) < 0.06) continue;
+          if (Math.abs(Math.abs(wx) - 1.67) < 0.12 || Math.abs(wy - 1.50) < 0.11) continue;
           const isSpark = rand() < 0.10;
           pushLocal(
             wx + spread() * 0.02,
@@ -483,12 +473,22 @@ function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
             isSpark ? 0.80 : 0.46,
             isSpark ? 0.28 : 0.06,
             isSpark ? 3 : 1,
-            isSpark ? 0.90 + rand() * 0.32 : 0.66 + rand() * 0.30,
-            0.90,
+            isSpark ? 0.90 + rand() * 0.32 : 0.88 + rand() * 0.32,
+            0.72,
           );
         }
-      } else if (pick < 0.84) {
-        // Razor-crisp golden X-braced porch railings, corner posts & 3 front steps!
+      } else if (pick < 0.785) {
+        // Snow caught on the two sills and on the low banks at the foot of the porch.
+        const side = rand() < 0.5 ? -1 : 1;
+        const sill = rand() < 0.30;
+        const x = side * (sill ? 0.77 + rand() * 1.8 : 1.05 + rand() * 2.75);
+        const z = sill ? 0.15 + spread() * 0.12 : 1.1 + spread() * 0.86;
+        const warmth = Math.exp(-(((Math.abs(x) - 1.67) / 0.88) ** 2 + z * z * 0.45));
+        const y = sill ? 0.63 : 0.24 * Math.exp(-(((z - 1.06) / 0.65) ** 2)) + 0.055 * Math.sin(x * 5);
+        pushLocal(x, y + spread() * 0.09, halfD + z,
+          0.48 + 0.52 * warmth, 0.76, 1 - 0.68 * warmth, sill ? 2 : 0, 0.83 + rand() * 0.42, 0.2);
+      } else if (pick < 0.865) {
+        // Porch rails and steps
         const sub = rand();
         if (sub < 0.64) {
           const side = rand() < 0.5 ? -1 : 1;
@@ -516,20 +516,18 @@ function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
           const hw = 0.42;
           const yBot = 4.35;
           const yTop = 7.05;
-          const e = Math.floor(rand() * 8);
-          if (e < 4) {
-            // 4 crisp vertical chimney corners
-            const sx = e % 2 === 0 ? -hw : hw;
-            const sz = e < 2 ? -hw : hw;
-            emitLine(chX + sx, yBot, chZ + sz, chX + sx, yTop, chZ + sz, 0.88, 0.76, 0.64, 2, 0.56, 0.10);
+          const side = rand() < 0.5 ? -1 : 1;
+          const cap = rand() < 0.32;
+          const x = (rand() * 2 - 1) * hw;
+          const z = (rand() * 2 - 1) * hw;
+          if (cap) {
+            pushLocal(chX + x * 1.2, yTop + spread() * 0.12, chZ + z * 1.2, 0.78, 0.91, 1, 2, 0.83, 0.1);
           } else {
-            // Crisp snow-rimmed chimney crown square!
-            const c = e - 4;
-            const ax = c === 0 || c === 3 ? -hw - 0.05 : hw + 0.05;
-            const az = c < 2 ? -hw - 0.05 : hw + 0.05;
-            const bx = c === 1 || c === 2 ? hw + 0.05 : -hw - 0.05;
-            const bz = c === 0 || c === 3 ? -hw - 0.05 : hw + 0.05;
-            emitLine(chX + ax, yTop, chZ + az, chX + bx, yTop, chZ + bz, 0.94, 0.98, 1.0, 2, 0.64, 0.10);
+            const front = rand() < 0.62;
+            const row = Math.floor(rand() * 10);
+            const stone = 0.38 + 0.18 * rand();
+            pushLocal(chX + (front ? x : side * hw), yBot + row * (yTop - yBot) / 10 + spread() * 0.16,
+              chZ + (front ? hw : z), stone, stone + 0.1, stone + 0.2, 0, 0.89, 0.08);
           }
         } else {
           const hT = Math.pow(rand(), 0.86);
@@ -613,10 +611,12 @@ function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
       const cz = streamCenterZ(x);
       const hw = streamHalfWidth(x);
       const side = rand() < 0.5 ? -1 : 1;
-      const bz = cz + side * (hw + spread() * 0.30);
-      const by = valleySnowY(x, bz) + 0.04;
-      const isSpark = rand() < 0.20;
-      pushParticle(x, by, bz, isSpark ? 0.90 : 0.54, isSpark ? 0.96 : 0.84, 1.0, isSpark ? 3 : 2, isSpark ? 0.86 + rand() * 0.36 : 0.56 + rand() * 0.32, 0.20);
+      const drift = 0.46 + 0.21 * Math.sin(x * 1.6 + side) + 0.10 * Math.cos(x * 3.4);
+      const offset = rand() ** 1.5;
+      const bz = cz + side * (hw + drift * offset + spread() * 0.16);
+      const by = valleySnowY(x, bz) + drift * Math.sin(offset * Math.PI) * 0.39 + spread() * 0.06;
+      const isSpark = rand() < 0.09;
+      pushParticle(x, by, bz, isSpark ? 0.90 : 0.54, isSpark ? 0.96 : 0.84, 1.0, isSpark ? 3 : 2, isSpark ? 0.86 + rand() * 0.36 : 0.76 + rand() * 0.42, 0.20);
     }
   };
 
@@ -632,7 +632,7 @@ function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
     mirrorChance: number,
   ) => {
     const baseY = valleySnowY(tx, tz) - 0.06;
-    const tiers = Math.max(7, Math.round(height * 1.55));
+    const tiers = Math.max(6, Math.round(height * 1.28));
     for (let i = 0; i < budget; i++) {
       const tierIdx = Math.floor(Math.pow(rand(), 0.78) * tiers);
       const tierT = tierIdx / Math.max(1, tiers - 1);
@@ -640,18 +640,22 @@ function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
       const boughIdx = Math.floor(rand() * boughCount);
       const baseAngle = (boughIdx * TAU) / boughCount + tierIdx * 1.18 + tx * 0.37;
       const radial = Math.pow(rand(), 0.55);
-      const ang = baseAngle + (rand() - 0.5) * (0.42 + (1 - radial) * 0.34);
+      const fan = (rand() - 0.5) * (0.32 + (1 - radial) * 0.38);
+      const ang = baseAngle + fan;
+      const branch = Math.sin(baseAngle * 3 + tierIdx * 1.7);
+      const isSnowTip = radial > 0.34 && Math.abs(fan) < 0.15 && rand() < 0.78;
 
       const tierMaxR = baseRadius * (1.0 - tierT * 0.87) * (0.86 + 0.14 * Math.sin(tierIdx * 2.1));
-      const r = radial * tierMaxR;
+      const r = radial * tierMaxR * (1 + branch * 0.15);
       const droop = -Math.pow(radial, 1.55) * (0.64 * (1 - tierT * 0.42)) * (height / 6.5);
-      const y = baseY + 0.35 + tierT * (height - 0.45) + droop + spread() * 0.08;
+      const tipLift = radial ** 5 * (0.21 + branch * 0.10);
+      const mantle = isSnowTip ? 0.11 + spread() * 0.10 : spread() * 0.20;
+      const y = baseY + 0.62 + tierT * (height - 0.72) + droop + tipLift + branch * 0.10 + mantle;
 
       // Inner deep spruce-teal core -> silver-cyan frost mid-bough -> diamond tips & warm fairy ornaments!
       const isOrnament = isHero && radial > 0.74 && rand() < 0.08;
       const isWarmOrn = isOrnament && rand() < 0.48;
-      const isDiamond = !isOrnament && radial > 0.78 && rand() < 0.14;
-      const isSnowTip = radial > 0.48 && rand() < 0.64;
+      const isDiamond = !isOrnament && radial > 0.78 && rand() < 0.10 * (1 - mistFade);
 
       let cr: number;
       let cg: number;
@@ -679,15 +683,17 @@ function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
         role = 0;
       }
 
+      const visibility = 1 - mistFade * 0.74;
+      const grain = isSnowTip ? 0.76 : 0.54;
       pushParticle(
         tx + Math.cos(ang) * r,
         y,
         tz + Math.sin(ang) * r,
-        cr,
-        cg,
-        cb,
+        cr * visibility,
+        cg * visibility,
+        cb * visibility,
         role,
-        isOrnament || isDiamond ? 0.94 + rand() * 0.40 : 0.56 + rand() * 0.38,
+        isOrnament || isDiamond ? 0.94 + rand() * 0.40 : grain + rand() * 0.36,
         mirrorChance,
       );
     }
@@ -695,8 +701,8 @@ function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
 
   const emitPineForest = (budget: number) => {
     const pines = [
-      { x: -11.4, z: -0.6, h: 11.4, r: 3.6, w: 0.25, mist: 0.0, hero: true, refl: 0.22 },
-      { x: 11.6, z: -0.9, h: 10.8, r: 3.4, w: 0.25, mist: 0.0, hero: true, refl: 0.18 },
+      { x: -11.4, z: -0.6, h: 11.4, r: 3.6, w: 0.22, mist: 0.0, hero: true, refl: 0.22 },
+      { x: 11.6, z: -0.9, h: 10.8, r: 3.4, w: 0.22, mist: 0.0, hero: true, refl: 0.18 },
       { x: -15.4, z: -3.8, h: 9.8, r: 3.1, w: 0.08, mist: 0.15, hero: false, refl: 0.08 },
       { x: 15.6, z: -4.2, h: 9.6, r: 3.0, w: 0.08, mist: 0.15, hero: false, refl: 0.08 },
       { x: -8.6, z: -9.8, h: 7.4, r: 2.3, w: 0.075, mist: 0.24, hero: false, refl: 0.14 },
@@ -710,7 +716,7 @@ function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
       used += b;
       emitFrostedPine(p.x, p.z, p.h, p.r, b, p.mist, p.hero, p.refl);
     }
-    const backCount = 16;
+    const backCount = 12;
     const perBack = Math.max(40, Math.floor((budget - used) / backCount));
     for (let i = 0; i < backCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
@@ -784,9 +790,10 @@ function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
   const emitSnowContourDrifts = (budget: number) => {
     for (let i = 0; i < budget; i++) {
       const ribbonIdx = Math.floor(rand() * 18);
-      const z = 8.8 - (ribbonIdx / 17) * 24.0 + spread() * 0.35;
-      const halfSpan = 14.0 + Math.max(0, 16.0 - z) * 0.45;
-      const x = (rand() - 0.5) * 2 * halfSpan;
+      const rowZ = 9.6 - (ribbonIdx / 17) * 23.0;
+      const halfSpan = 10.0 + (10 - rowZ) * 0.55;
+      const x = (rand() * 2 - 1) * halfSpan;
+      const z = rowZ + 0.65 * Math.sin(x * 0.48 + ribbonIdx * 0.6) + spread() * 0.54;
       if (Math.abs(z - streamCenterZ(x)) < streamHalfWidth(x) * 0.88) continue;
       const y = valleySnowY(x, z) + 0.05;
       const warm = Math.exp(-(((x - (CHALET_X + 1.8)) / 6.2) ** 2 + ((z - (CHALET_Z + 4.8)) / 5.5) ** 2));
@@ -799,17 +806,17 @@ function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
         THREE.MathUtils.lerp(0.74, 0.62, warm * 0.45),
         THREE.MathUtils.lerp(0.98, 0.24, warm * 0.72),
         isSpark ? 3 : 0,
-        isSpark ? 0.84 + rand() * 0.38 : 0.52 + rand() * 0.30,
+        isSpark ? 0.86 + rand() * 0.38 : 0.84 + rand() * 0.46,
         0,
       );
     }
   };
 
   emitStarlightChalet(Math.floor(totalCount * 0.28));
-  emitCurvedPathAndStream(Math.floor(totalCount * 0.13));
+  emitCurvedPathAndStream(Math.floor(totalCount * 0.11));
   emitPineForest(Math.floor(totalCount * 0.35));
-  emitContourMountains(Math.floor(totalCount * 0.11));
-  emitSnowContourDrifts(Math.floor(totalCount * 0.05));
+  emitContourMountains(Math.floor(totalCount * 0.085));
+  emitSnowContourDrifts(Math.floor(totalCount * 0.095));
 
   // Unbiased reservoir-sampled frozen stream reflections (~8%)
   let rCursor = 0;
@@ -982,7 +989,7 @@ function sanctuaryAtmosphereAndRibbons(
   // 1. Boundaryless Warm Amber Hearth Plumes glowing softly inside the chalet (replaces hard glass boxes!)
   const hearth = seeds(24);
   // Attach three light pools to the gable and parlor windows in the chalet's local frame.
-  const upper = smoothstep(0.52, 0.53, hearth.w);
+  const upper = smoothstep(0.58, 0.59, hearth.w);
   const side = smoothstep(0.5, 0.51, hearth.x).mul(2).sub(1);
   const windowX = side.mul(1.67).mul(upper.oneMinus()).add(hearth.z.sub(0.5).mul(0.74));
   const hx = windowX.mul(Math.cos(CHALET_YAW)).add(CHALET_X + 3.9 * Math.sin(CHALET_YAW)).mul(archSpan);
@@ -993,8 +1000,8 @@ function sanctuaryAtmosphereAndRibbons(
     'Chalet Hearth Heart',
     24,
     vec3(hx, hy, hz),
-    vec2(upper.mul(1.7).add(3.2), upper.mul(1.3).add(3.0)),
-    mix(vec3(1.0, 0.22, 0.025), vec3(1.0, 0.48, 0.08), hearth.z).mul(0.068).mul(firelight).mul(smoothstep(0.1, 0.5, snowIntro)),
+    vec2(upper.mul(1.4).add(2.7).mul(archSpan), upper.mul(1.2).add(2.7)),
+    mix(vec3(1.0, 0.22, 0.025), vec3(1.0, 0.48, 0.08), hearth.z).mul(0.036).mul(firelight).mul(smoothstep(0.1, 0.5, snowIntro)),
     soft,
   );
   hearthPlumes.renderOrder = -2;
@@ -1020,17 +1027,28 @@ function sanctuaryAtmosphereAndRibbons(
   const goldenRefl = gaussian(lightX.mul(0.85)).add(gaussian(abs(lightX).sub(1.51).mul(1.65)).mul(0.66));
   const boardRefl = gaussian(length(vec2(xUn.sub(2.9), p.y.sub(1.2)).mul(vec2(0.84, 0.38))));
   const valleyFade = exp(length(p.mul(vec2(0.042, 0.055))).mul(-1.0));
-  const caustics = pow(pulse(length(p).mul(1.6).sub(time.mul(0.9)).add(ripple.mul(2.2))), 10);
+  // Transform the valley floor back into chalet space so both pools follow the windows on resize.
+  const dx = xUn.sub(CHALET_X);
+  const dz = p.y.sub(CHALET_Z);
+  const localX = dx.mul(Math.cos(CHALET_YAW)).sub(dz.mul(Math.sin(CHALET_YAW)));
+  const localZ = dz.mul(Math.cos(CHALET_YAW)).add(dx.mul(Math.sin(CHALET_YAW)));
+  const spill = gaussian(abs(localX).sub(1.67).mul(1.06)).mul(gaussian(localZ.sub(5.0).mul(0.67)))
+    .mul(firelight).mul(smoothstep(0.15, 0.55, snowIntro));
+  const bank = gaussian(abs(p.y.sub(sCenter)).sub(sWidth).sub(0.55).mul(1.35));
+  const drift = pulse(p.y.mul(2.6).add(sin(xUn.mul(0.72).add(p.y.mul(0.53))).mul(1.9)));
+
 
   const frostCrystal = mx_fractal_noise_float(vec3(p.x.mul(3.4), p.y.mul(6.2), time.mul(0.08)), 2);
   const iceSparkle = pow(clamp(frostCrystal.mul(0.90).add(0.42)), 13.0);
   const streamLight = mix(vec3(0.012, 0.075, 0.14), AURORA_EMERALD.mul(0.22), surge.mul(0.65).add(0.20))
     .mul(sheen.mul(0.54).add(0.18))
-    .add(GOLD.mul(goldenRefl.mul(pow(streaks, 3).mul(sheen).mul(1.18).add(iceSparkle).add(0.07)).mul(firelight)))
+    .add(GOLD.mul(goldenRefl.mul(pow(streaks, 3).mul(sheen).mul(0.86).add(iceSparkle).add(0.055)).mul(firelight)))
     .add(HONEY.mul(boardRefl.mul(streaks.mul(0.48).add(0.14)).mul(0.30)))
     .mul(inStream);
-  const frostFloor = vec3(0.016, 0.044, 0.095).mul(caustics.mul(0.45).add(0.20)).mul(valleyFade)
-    .add(vec3(0.58, 0.84, 1.0).mul(iceSparkle.mul(0.14)).mul(valleyFade));
+  const frostFloor = vec3(0.032, 0.076, 0.15).mul(drift.mul(0.38).add(0.23).add(bank.mul(0.62)))
+    .add(vec3(0.58, 0.84, 1.0).mul(iceSparkle.mul(0.10)))
+    .mul(valleyFade).mul(inStream.oneMinus())
+    .add(GOLD.mul(spill.mul(0.18)));
   iceMat.colorNode = frostFloor.add(streamLight).mul(smoothstep(24, 46, abs(p.x)).oneMinus());
 
   const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(96, 48), iceMat);
@@ -1054,7 +1072,7 @@ function sanctuaryAtmosphereAndRibbons(
   mistSprites.renderOrder = -5;
   group.add(mistSprites);
 
-  // 4. Two Translucent Woven Silk Aurora Ribbons (identical 512-segment woven silk shader to Christmas!)
+  // 4. A curling lower hem and a feathered upper veil on each wing.
   for (const wing of [-1, 1]) {
     const tintA = mix(AURORA_EMERALD, ICE_CYAN, 0.35);
     const tintB = mix(AURORA_VIOLET, u.auroraB, 0.35);
@@ -1066,7 +1084,8 @@ function sanctuaryAtmosphereAndRibbons(
       const waveY = sin(s.mul(7.2).add(time.mul(wing > 0 ? 0.34 : -0.30))).mul(1.40);
       const y = float(GROUND_Y + 7.2).add(lift).add(waveY);
       const z = float(-14.5).sub(s.mul(7.5)).add(cos(s.mul(5.8).sub(time.mul(0.26))).mul(2.4));
-      const twist = sin(s.mul(10).add(time.mul(0.46)).add(wing)).mul(0.62);
+      const twist = sin(s.mul(10).add(time.mul(0.46)).add(wing)).mul(1.08)
+        .add(sin(s.mul(18).sub(time.mul(0.32))).mul(0.26));
       return vec3(x, y.add(spread.mul(cos(twist))), z.add(spread.mul(sin(twist))));
     };
 
@@ -1080,16 +1099,16 @@ function sanctuaryAtmosphereAndRibbons(
     const s = h.mul(112).sub(time.mul(2.0 * wing));
     const f = w.add(sin(s.add(w.mul(3))).mul(sin(s.mul(0.26))).mul(0.15));
     const threads = pow(pulse(f.mul(18).add(sin(s.mul(0.38)))), 8);
-    const seam = exp(abs(abs(w).sub(0.86)).mul(-22));
+    const seam = gaussian(f.add(0.60).mul(6.5));
     const flash = pow(pulse(s.mul(0.46).add(f.mul(2))), 10);
     const gradCol = mix(tintA, tintB, pulse(h.mul(4.2).add(w.mul(1.1)).add(time.mul(0.22))));
 
     const silk = new THREE.MeshBasicNodeMaterial({ ...ADDITIVE, side: THREE.DoubleSide, forceSinglePass: true });
-    silk.positionNode = path(h, w.mul(0.72).mul(pow(sin(h.mul(Math.PI)).max(0), 0.46)));
+    silk.positionNode = path(h, w.mul(1.10).mul(pow(sin(h.mul(Math.PI)).max(0), 0.46)));
     silk.colorNode = mix(gradCol, vec3(0.86, 0.98, 1.0), flash.mul(0.42))
-      .mul(threads.mul(0.20).add(seam.mul(0.88)).add(exp(abs(f).mul(-10.0)).mul(0.46)).add(0.07))
+      .mul(threads.mul(0.16).add(seam.mul(0.58)).add(gaussian(f.mul(1.8)).mul(0.17)).add(0.045))
       .mul(flash.mul(0.52).add(0.70).add(surge.mul(0.70)).add(u.energy.mul(0.28)));
-    silk.opacityNode = reveal(h).mul(smoothstep(0.92, 1.0, abs(w)).oneMinus()).mul(0.56);
+    silk.opacityNode = reveal(h).mul(smoothstep(0.65, 1.0, abs(w)).oneMinus()).mul(0.48);
 
     const band = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 512, 1), silk);
     band.name = wing > 0 ? 'Aurora Right Silk Ribbon' : 'Aurora Left Silk Ribbon';
@@ -1150,8 +1169,9 @@ export function createWinterSnowSanctuary(
   const x = fract(seed.x.add(wind.mul(seed.w.add(0.63)).div(width))).sub(0.5).mul(width);
   const y = fract(seed.y.sub(clock.mul(seed.w.mul(0.048).add(0.030)))).mul(23).sub(6);
   const z = seed.z.mul(44).sub(18);
+  const gust = sin(clock.mul(0.63).add(y.mul(0.37)).add(z.mul(0.18)));
   const flake = vec3(
-    x.add(sin(phase).mul(0.65)),
+    x.add(sin(phase).mul(0.48)).add(gust.mul(weather.mul(0.32).add(0.24))),
     y.add(sin(phase.mul(2)).mul(0.18)),
     z.add(cos(phase).mul(0.32)),
   );
@@ -1163,20 +1183,22 @@ export function createWinterSnowSanctuary(
   const pos = turn(delta, local.mul(age).mul(4.2)).add(vortex.xyz).add(vec3(0, local.mul(4.2), 0));
 
   const depth = modelViewMatrix.mul(vec4(pos, 1)).z.negate();
-  const bokeh = smoothstep(2.0, 11.0, depth).oneMinus();
+  const bokeh = smoothstep(2.0, 9.5, depth).oneMinus();
+  const distant = smoothstep(18, 38, depth);
   const active = smoothstep(-0.05, 0.04, weather.mul(0.38).add(0.30).sub(fract(seed.w.mul(31))));
   const gain = active
-    .mul(smoothstep(0.85, 3.0, depth))
+    .mul(smoothstep(1.2, 4.5, depth))
+    .mul(bokeh.mul(0.40).oneMinus()).mul(distant.mul(0.44).oneMinus())
     .mul(smoothstep(-5.5, -4.1, y))
     .mul(pulse(phase.mul(2)).mul(0.56).add(0.44))
     .add(local.mul(1.5));
-  const size = seed.w.mul(0.10).add(0.058).mul(bokeh.mul(2.8).add(1)).min(depth.max(0.1).mul(0.072));
+  const size = seed.w.mul(0.09).add(0.063).mul(bokeh.mul(1.85).add(1)).min(depth.max(0.1).mul(0.048));
 
   const flakes = sprites(
     'Figure-Eight Bokeh Flurries',
     count,
     pos,
-    vec2(size, size.mul(weather.mul(0.35).add(1))),
+    vec2(size, size.mul(weather.mul(0.26).mul(bokeh.oneMinus()).add(1))),
     mix(vec3(0.74, 0.89, 1.0), HONEY, local.mul(0.55)).mul(gain),
     starlight(float(0.24), varying(bokeh)),
   );
