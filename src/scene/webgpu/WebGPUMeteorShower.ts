@@ -93,30 +93,38 @@ function starlight(diamond: Expr = float(0), blur: Expr = float(0)) {
   return mix(star, disc.mul(0.16), blur);
 }
 
-// Deep velvet obsidian-sapphire cosmos with crisp, restrained diagonal Milky Way & dark dust rift!
+// Keep the stellar ridges and the reflected sky on the same curved latitude.
+function galacticLatitude(x: Expr) {
+  return float(0.20).add(x.mul(0.30)).sub(x.mul(x).mul(0.18));
+}
+
 function milkyWayRadiance(dir: Expr, u: MeteorShowerControls) {
   const x = dir.x.div(u.wideSpan.mul(0.32).add(0.68));
-  const bandCenter = float(0.20).add(x.mul(0.30)).sub(x.mul(x).mul(0.18));
-  const latitude = dir.y.sub(bandCenter);
+  const latitude = dir.y.sub(galacticLatitude(x));
   const clouds = mx_fractal_noise_float(dir.mul(10.4).add(u.time.mul(0.002)), 5, 2.14, 0.54);
   const dust = mx_fractal_noise_float(dir.mul(42), 3, 2.2, 0.55);
   const offset = latitude.add(clouds.mul(0.078));
   const band = gaussian(offset.mul(9.6)).mul(clamp(clouds.add(0.42), 0, 1).mul(1.6).add(0.10));
-  const lane = gaussian(offset.add(dust.mul(0.024)).mul(42)).mul(0.84).oneMinus();
+  const rift = offset.add(dust.mul(0.028));
+  const fork = rift.sub(pulse(x.mul(17).add(clouds.mul(3))).mul(0.058));
+  const lane = gaussian(rift.mul(35)).mul(0.94).oneMinus()
+    .mul(gaussian(fork.mul(68)).mul(0.64).oneMinus());
+  const rim = gaussian(rift.add(0.041).mul(48)).mul(smoothstep(-0.28, 0.44, dust));
   const warmCore = gaussian(x.add(0.26).mul(3.6)).mul(gaussian(latitude.mul(8.0)));
   const magentaKnot = gaussian(x.sub(0.38).mul(4.2)).mul(gaussian(latitude.mul(8.4)));
   const haze = gaussian(dir.y.mul(6.4));
   const nebula = mix(vec3(0.038, 0.082, 0.26), vec3(0.22, 0.068, 0.26), pulse(x.mul(5.8).add(clouds.mul(3.2))));
   return vec3(0.001, 0.0025, 0.012)
     .add(vec3(0.014, 0.026, 0.070).mul(haze))
-    .add(nebula.mul(gaussian(latitude.mul(5.2))).mul(0.12))
+    .add(nebula.mul(gaussian(latitude.mul(5.2))).mul(lane.mul(0.09).add(0.035)))
+    .add(vec3(0.24, 0.44, 0.84).mul(rim).mul(band).mul(0.095))
     .add(
       nebula
         .add(vec3(0.72, 0.38, 0.16).mul(warmCore))
         .add(vec3(0.50, 0.12, 0.38).mul(magentaKnot.mul(0.50)))
         .mul(band)
         .mul(lane)
-        .mul(dust.mul(0.42).add(0.50))
+        .mul(clamp(dust.mul(0.60).add(0.50), 0, 1))
         .mul(0.42),
     );
 }
@@ -154,8 +162,10 @@ function celestialSky(group: THREE.Group, preset: QualityPreset, u: MeteorShower
   const dx = sin(azimuth);
   const dz = cos(azimuth).negate();
   const xSpan = dx.div(u.wideSpan.mul(0.32).add(0.68));
-  const diagArc = float(0.20).add(xSpan.mul(0.30)).sub(pow(abs(xSpan), 2).mul(0.18));
-  const y = mix(s.y.sub(0.08), diagArc.add(s.y.sub(0.5).mul(0.24)), smoothstep(0.55, 0.56, s.z));
+  const ridge = smoothstep(0.52, 0.54, s.z);
+  const bank = pow(fract(s.z.mul(43)), 2).mul(0.086).add(0.036);
+  const bankOffset = mix(bank.negate(), bank, smoothstep(0.47, 0.49, s.y)).add(sin(s.y.mul(30)).mul(0.012));
+  const y = mix(s.y.sub(0.08), galacticLatitude(xSpan).add(bankOffset), ridge);
   const pos = cameraPosition.add(vec3(dx, y, dz).normalize().mul(122));
   const bright = pow(s.w, 11);
   const twinkle = pulse(u.shimmer.mul(s.z.add(0.35)).add(s.x.mul(800))).mul(0.62).add(0.38);
@@ -166,7 +176,7 @@ function celestialSky(group: THREE.Group, preset: QualityPreset, u: MeteorShower
     count,
     pos,
     size,
-    kelvin.mul(twinkle).mul(bright.mul(2.6).add(0.42)),
+    kelvin.mul(twinkle).mul(bright.mul(2.6).add(0.42)).mul(ridge.mul(0.38).add(1)),
     starlight(varying(bright)),
   );
   stars.renderOrder = -95;
@@ -251,7 +261,7 @@ function buildMeteorRealm(totalCount: number): MeteorRealmBuffers {
     }
   };
 
-  // 1. Airy Starlight-Beaded Stargazing Walkway, Glowing Deck Swirls & Delicate Peaked Lantern Posts (21% budget)
+  // 1. Starlight walkway with twin edge inlays and pendant chains between lanterns.
   const emitStarlightWalkway = (budget: number) => {
     const zNear = 16.5;
     const zFar = -11.4;
@@ -259,13 +269,13 @@ function buildMeteorRealm(totalCount: number): MeteorRealmBuffers {
 
     for (let i = 0; i < budget; i++) {
       const pick = rand();
-      if (pick < 0.44) {
+      if (pick < 0.40) {
         // Light, airy horizontal golden-starlight planks & swirling stardust S-waves across the walkway!
         const t = Math.pow(rand(), 0.88);
         const z = THREE.MathUtils.lerp(zNear, zFar, t);
         const plankSnap = Math.round(z * 2.4) / 2.4;
-        const pz = rand() < 0.72 ? plankSnap + (rand() - 0.5) * 0.09 : z;
-        const lx = (rand() - 0.5) * 2 * halfW;
+        const pz = rand() < 0.84 ? plankSnap + (rand() - 0.5) * 0.045 : z;
+        const lx = rand() < 0.18 ? (rand() < 0.5 ? -1 : 1) * (halfW - 0.16) : (rand() - 0.5) * 2 * halfW;
         const isEdge = Math.abs(lx) > halfW * 0.88;
         const swirlWave = Math.sin(pz * 0.55 + Math.sin(pz * 0.22) * 2.0) * (halfW * 0.64);
         const onSwirl = Math.abs(lx - swirlWave) < 0.22 || Math.abs(lx + swirlWave * 0.75) < 0.16;
@@ -281,17 +291,25 @@ function buildMeteorRealm(totalCount: number): MeteorRealmBuffers {
           isSpark ? 0.88 + rand() * 0.34 : 0.54 + rand() * 0.28,
           0.32,
         );
-      } else if (pick < 0.78) {
+      } else if (pick < 0.84) {
         // Delicate golden starlight handrails, slender posts & 5 pairs of ethereal peaked lantern silhouettes!
         const sub = rand();
-        if (sub < 0.52) {
+        if (sub < 0.16) {
+          const span = Math.floor(rand() * (PIER_LANTERN_ZS.length - 1));
+          const t = rand();
+          const z = THREE.MathUtils.lerp(PIER_LANTERN_ZS[span], PIER_LANTERN_ZS[span + 1], t);
+          const y = DECK_Y + 1.24 - 0.46 * Math.sin(t * Math.PI);
+          const bead = Math.abs(t * 8 - Math.round(t * 8)) < 0.055;
+          pushParticle((rand() < 0.5 ? -1 : 1) * (halfW + 0.06), y, z,
+            1, bead ? 0.88 : 0.61, bead ? 0.52 : 0.20, bead ? 3 : 2, bead ? 1.06 : 0.68, 0.18);
+        } else if (sub < 0.56) {
           const z = THREE.MathUtils.lerp(zNear, zFar, rand());
           const side = rand() < 0.5 ? -1 : 1;
           const isPost = rand() < 0.26;
           if (isPost) {
             const postZ = Math.round(z * 0.60) / 0.60;
             const py = WATER_Y + 0.08 + rand() * (DECK_Y + 1.24 - WATER_Y);
-            pushParticle(side * (halfW + 0.06) + spread() * 0.02, py, postZ, 0.94, 0.56, 0.16, 0, 0.52 + rand() * 0.24, 0.40);
+            pushParticle(side * (halfW + 0.06) + spread() * 0.02, py, postZ, 0.94, 0.56, 0.16, 2, 0.64 + rand() * 0.24, 0.28);
           } else {
             const topRail = rand() < 0.62;
             pushParticle(
@@ -302,7 +320,7 @@ function buildMeteorRealm(totalCount: number): MeteorRealmBuffers {
               topRail ? 0.66 : 0.52,
               topRail ? 0.20 : 0.12,
               2,
-              0.56 + rand() * 0.26,
+              (topRail ? 0.72 : 0.54) + rand() * 0.22,
               0.36,
             );
           }
@@ -390,7 +408,7 @@ function buildMeteorRealm(totalCount: number): MeteorRealmBuffers {
     }
   };
 
-  // 2. Ethereal Classical Arched Filigree Starlight Gazebo (17% budget!)
+  // 2. Arched gazebo with a petal tracery dome.
   const emitStarlightGazebo = (budget: number) => {
     const gx = 0.0;
     const gz = -14.2;
@@ -438,19 +456,19 @@ function buildMeteorRealm(totalCount: number): MeteorRealmBuffers {
             0.66,
           );
         }
-      } else if (pick < 0.86) {
+      } else if (pick < 0.92) {
         const eaveY = DECK_Y + colH;
         const domeProfile = (u: number) => {
           const theta = u * Math.PI * 0.5;
           return { r: colR * 1.08 * Math.cos(theta), y: eaveY + Math.sin(theta) * domeH };
         };
         const sub = rand();
-        if (sub < 0.50) {
+        if (sub < 0.40) {
           const ribIdx = Math.floor(rand() * sides);
           const a = (ribIdx * TAU) / sides + Math.PI / sides;
-          const u = rand();
+          const u = rand() * 0.93;
           const prof = domeProfile(u);
-          const isCrown = u > 0.88;
+          const isCrown = u > 0.90;
           pushParticle(
             gx + Math.cos(a) * prof.r + (rand() - 0.5) * 0.015,
             prof.y + (rand() - 0.5) * 0.015,
@@ -459,33 +477,33 @@ function buildMeteorRealm(totalCount: number): MeteorRealmBuffers {
             isCrown ? 0.90 : 0.74 + u * 0.12,
             isCrown ? 0.50 : 0.28 + u * 0.20,
             isCrown ? 3 : 2,
-            isCrown ? 0.88 + rand() * 0.30 : 0.60 + rand() * 0.24,
+            isCrown ? 0.80 : 0.68 + rand() * 0.20,
             0.66,
           );
-        } else if (sub < 0.82) {
-          // Crisp ornate cornice frieze + 4 concentric star-lattice dome rings + diagonal filigree lace!
-          const bandIdx = Math.floor(rand() * 5);
-          const u = bandIdx === 0 ? 0.01 : bandIdx * 0.21;
+        } else if (sub < 0.68) {
+          const cornice = rand() < 0.58;
+          const u = cornice ? 0.01 : rand() < 0.76 ? 0.42 : 0.93;
           const a = rand() * TAU;
           const prof = domeProfile(u);
-          const scallop = bandIdx === 0 ? Math.abs(Math.sin(a * 4)) * 0.14 : 0;
-          pushParticle(gx + Math.cos(a) * prof.r, prof.y - scallop, gz + Math.sin(a) * prof.r, 1.0, 0.76, bandIdx === 0 ? 0.28 : 0.46, 2, 0.58 + rand() * 0.24, 0.60);
+          const scallop = cornice ? Math.abs(Math.cos(a * 4)) * 0.22 : 0;
+          pushParticle(gx + Math.cos(a) * prof.r, prof.y - scallop, gz + Math.sin(a) * prof.r,
+            1.0, 0.76, cornice ? 0.28 : 0.46, 2, 0.62 + rand() * 0.20, 0.42);
         } else {
-          // Delicate diagonal lattice curves wrapping the dome
-          const u = rand();
+          // Pairs of silver arcs meet the ribs at the waist of the dome.
+          const u = rand() * 0.84;
           const dir = rand() < 0.5 ? 1 : -1;
           const rib = Math.floor(rand() * sides);
-          const a = (rib * TAU) / sides + dir * u * (Math.PI * 0.55);
+          const a = (rib * TAU) / sides + dir * Math.sin(u * Math.PI / 0.84) * (Math.PI / sides);
           const prof = domeProfile(u);
-          pushParticle(gx + Math.cos(a) * prof.r, prof.y, gz + Math.sin(a) * prof.r, 0.82, 0.86, 0.98, 2, 0.48 + rand() * 0.22, 0.32);
+          pushParticle(gx + Math.cos(a) * prof.r, prof.y, gz + Math.sin(a) * prof.r, 0.52, 0.78, 1.0, 2, 0.64 + rand() * 0.20, 0.32);
         }
       } else {
-        if (rand() < 0.52) {
+        if (rand() < 0.32) {
           const u = rand();
-          const sy = DECK_Y + colH + domeH + u * 0.95;
-          const r = (1 - u) * 0.24;
-          const a = rand() * TAU;
-          pushParticle(gx + Math.cos(a) * r, sy, gz + Math.sin(a) * r, 1.0, 0.84, 0.40, 3, 0.98 + rand() * 0.38, 0.75);
+          const sy = DECK_Y + colH + domeH + u * 1.06;
+          const r = (1 - Math.abs(u * 2 - 1)) * 0.29;
+          const a = Math.floor(rand() * 4) * Math.PI / 2;
+          pushParticle(gx + Math.cos(a) * r, sy, gz + Math.sin(a) * r, 1.0, 0.84, 0.40, u > 0.95 ? 3 : 2, u > 0.95 ? 1.14 : 0.69, 0.32);
         } else {
           const a = rand() * TAU;
           const r = Math.sqrt(rand()) * 0.48;
@@ -563,7 +581,7 @@ function buildMeteorRealm(totalCount: number): MeteorRealmBuffers {
     }
   };
 
-  // 4. 10 Exquisite Pure-Particle Floating Water Lanterns (8 crisp curved ribs + rims + 5 razor-fine concentric golden ripple rings!)
+  // 4. Floating lanterns with gilded ribs and broken reflections along wave crests.
   const emitFloatingWaterLanterns = (budget: number) => {
     const weights = STATIC_LANTERNS.map(l => l.scale * l.scale);
     const totalW = weights.reduce((acc, w) => acc + w, 0);
@@ -577,7 +595,7 @@ function buildMeteorRealm(totalCount: number): MeteorRealmBuffers {
 
       for (let i = 0; i < lBudget; i++) {
         const pick = rand();
-        if (pick < 0.26) {
+        if (pick < 0.32) {
           // Crisp zero-jitter lantern filigree: 8 curved vertical ribs + top & bottom circular rims!
           const sub = rand();
           if (sub < 0.56) {
@@ -611,12 +629,14 @@ function buildMeteorRealm(totalCount: number): MeteorRealmBuffers {
             0.88,
           );
         } else {
-          // 5 RAZOR-CRISP concentric golden water ripple rings (zero radial jitter!)
+          // Vary the glints along each crest so the water shows through between arcs.
           const ringIdx = Math.floor(rand() * 5);
-          const baseRingR = (0.78 + ringIdx * 0.54) * l.scale;
           const a = rand() * TAU;
-          const fade = 1.0 - ringIdx * 0.14;
-          const isSpark = rand() < 0.14;
+          const phase = a * 3 + idx * 2.4 + ringIdx;
+          const baseRingR = (0.76 + ringIdx * 0.53 + Math.sin(phase) * 0.045 + spread() * 0.045) * l.scale;
+          const glint = 0.5 + 0.5 * Math.sin(phase + Math.sin(a * 7));
+          const fade = (1.0 - ringIdx * 0.12) * (0.26 + glint * 0.94);
+          const isSpark = rand() < 0.16 * fade;
           pushParticle(
             l.x + Math.cos(a) * baseRingR + (rand() - 0.5) * 0.015,
             WATER_Y + 0.05,
@@ -625,7 +645,7 @@ function buildMeteorRealm(totalCount: number): MeteorRealmBuffers {
             isSpark ? 0.84 : 0.62 * fade + 0.12,
             isSpark ? 0.34 : 0.14 * fade + 0.04,
             isSpark ? 3 : 2,
-            isSpark ? 0.74 + rand() * 0.26 : (0.50 + rand() * 0.20) * fade,
+            isSpark ? 0.76 + rand() * 0.26 : (0.58 + rand() * 0.20) * fade,
             0,
           );
         }
@@ -742,8 +762,8 @@ function buildMeteorRealm(totalCount: number): MeteorRealmBuffers {
     }
   };
 
-  emitStarlightWalkway(Math.floor(totalCount * 0.21));
-  emitStarlightGazebo(Math.floor(totalCount * 0.17));
+  emitStarlightWalkway(Math.floor(totalCount * 0.23));
+  emitStarlightGazebo(Math.floor(totalCount * 0.15));
   emitGoldenWillow(Math.floor(totalCount * 0.16));
   emitFloatingWaterLanterns(Math.floor(totalCount * 0.14));
   emitSapphireMountains(Math.floor(totalCount * 0.11));
@@ -796,7 +816,8 @@ function particleMeteorRealm(
 
   const willowSwayX = sin(time.mul(1.15).add(scaledBase.y.mul(0.95)).add(phase.mul(0.4))).mul(0.24).mul(willow);
   const willowSwayZ = cos(time.mul(0.88).add(scaledBase.x.mul(0.7)).add(phase.mul(0.3))).mul(0.14).mul(willow);
-  const reflRipple = sin(scaledBase.y.mul(9.0).sub(time.mul(2.1)).add(phase)).mul(0.14).mul(refl);
+  const reflRipple = sin(scaledBase.y.mul(9.0).sub(time.mul(2.1)).add(phase.mul(0.42)))
+    .mul(0.22).mul(refl);
   const bob = sin(wave.mul(1.05)).mul(0.015).mul(refl.oneMinus());
 
   const rested = vec3(
@@ -850,7 +871,7 @@ function particleMeteorRealm(
   gain = mix(gain, sparkle.mul(0.86).add(0.42), outline);
   gain = mix(gain, sparkle.mul(pow(rnd, 2.6)).mul(3.5).add(0.24), diamond);
   gain = mix(gain, sparkle.mul(0.76).add(0.34).mul(pulse(wave.mul(1.6)).mul(0.25).add(0.86)), willow);
-  gain = mix(gain, rnd.mul(0.16).add(0.10).mul(pulse(wave.mul(1.9)).mul(0.30).add(0.76)), refl);
+  gain = mix(gain, rnd.mul(0.13).add(0.055).mul(pulse(wave.mul(1.9)).mul(0.30).add(0.76)), refl);
   gain = gain.mul(aerial.mul(0.20).oneMinus());
 
   const hot = mix(col, vec3(1.0, 0.94, 0.82), smoothstep(1.15, 3.8, gain).mul(0.42));
@@ -968,7 +989,7 @@ function cosmicAtmosphereAndLake(
     silk.colorNode = mix(dualCol, u.star, flash.mul(0.42))
       .mul(threads.mul(0.20).add(seam.mul(0.88)).add(exp(abs(f).mul(-10.0)).mul(0.46)).add(0.07))
       .mul(flash.mul(0.52).add(0.68).add(u.energy.mul(0.28)));
-    silk.opacityNode = reveal(h).mul(smoothstep(0.92, 1.0, abs(w)).oneMinus()).mul(side > 0 ? 0.56 : 0.46);
+    silk.opacityNode = reveal(h).mul(smoothstep(0.92, 1.0, abs(w)).oneMinus()).mul(side > 0 ? 0.44 : 0.36);
 
     const band = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 512, 1), silk);
     band.name = side > 0 ? 'Milky Way Cyan Silk Ribbon' : 'Milky Way Magenta Silk Ribbon';
@@ -1017,18 +1038,19 @@ function cosmicAtmosphereAndLake(
   let light: Expr = milkyWayRadiance(ray.normalize(), u)
     .mul(mirrorFresnel.mul(0.52))
     .add(vec3(0.009, 0.019, 0.048).mul(flicker))
-    .add(HONEY.mul(gazeboPool.mul(flicker.mul(0.65).add(0.35)).mul(0.24)))
-    .add(GOLD.mul(willowPool.mul(flicker.mul(0.65).add(0.35)).mul(0.18)));
+    .add(HONEY.mul(gazeboPool.mul(flicker.mul(0.75).add(0.25)).mul(0.16)))
+    .add(GOLD.mul(willowPool.mul(flicker.mul(0.75).add(0.25)).mul(0.13)));
 
   for (const sLantern of STATIC_LANTERNS.slice(0, 4)) {
     const lx = float(sLantern.x).mul(archSpan);
     const lz = float(sLantern.z);
     const dL = imageAt(lz).sub(vec2(lx, float(0.65 * sLantern.scale)));
-    const colStreak = gaussian(dL.x.mul(1.9 / sLantern.scale)).mul(gaussian(dL.y.mul(0.50 / sLantern.scale))).mul(flicker.mul(1.4).add(0.3));
-    const rDist = length(p.sub(vec2(lx, lz)));
-    const pulseRing = sin(rDist.mul(5.2).sub(time.mul(2.1))).mul(0.5).add(0.5);
-    const ringEnv = gaussian(rDist.div(2.2 * sLantern.scale));
-    light = light.add(GOLD.mul(colStreak.mul(0.52).add(pulseRing.mul(ringEnv).mul(0.12))));
+    const colStreak = gaussian(dL.x.add(capillary.mul(0.15)).mul(2.2 / sLantern.scale))
+      .mul(gaussian(dL.y.mul(0.62 / sLantern.scale))).mul(flicker.mul(1.4).add(0.18));
+    const rDist = length(vec2(p.x.sub(lx).div(archSpan), p.y.sub(lz))).div(sLantern.scale);
+    const pulseRing = pow(pulse(rDist.mul(11.85).add(waves.mul(1.15)).sub(time.mul(2.1))), 5);
+    const ringEnv = gaussian(rDist.mul(0.40)).mul(smoothstep(0.36, 0.80, rDist)).mul(flicker);
+    light = light.add(GOLD.mul(colStreak.mul(0.42)).add(HONEY.mul(pulseRing.mul(ringEnv).mul(0.32))));
   }
 
   const crest = pow(clamp(waves.mul(0.85).add(0.48)), 3);
@@ -1180,45 +1202,57 @@ export function createPerseidMeteorShower(
   group.add(trail);
 
   const impact = uniform(new THREE.Vector4(0, 0, 0, -100));
-  const bSeed = seeds(1400);
+  const incoming = uniform(new THREE.Vector3(1, 1, 0));
+  const fragmentCount = 1400;
+  const bSeed = seeds(fragmentCount);
   const elapsed = clamp(t.sub(impact.w), 0, 4.2);
-  const flightTime = elapsed.div(elapsed.mul(0.76).add(1));
-  // Sample a shell instead of a cylinder so the flash expands without flat top and bottom edges.
+  // Delayed embers peel off the incoming trail while faster fragments fan out ahead.
+  const wakeMask = smoothstep(0.65, 0.76, bSeed.x);
+  const lag = pow(bSeed.w, 3).mul(wakeMask.mul(0.30).add(0.13));
+  const sparkAge = elapsed.sub(lag).max(0);
+  const flightTime = sparkAge.div(sparkAge.mul(0.86).add(1));
   const elevation = bSeed.z.mul(2).sub(1);
   const radius = sqrt(elevation.mul(elevation).oneMinus().max(0));
-  const speed = bSeed.y.mul(7.2).add(4.6);
-  const debris = polar(bSeed.x.mul(TAU), radius, elevation).mul(speed);
-  const burst = impact.xyz.add(debris.mul(flightTime)).sub(vec3(0, elapsed.mul(elapsed).mul(0.92), 0));
-  const burn = smoothstep(0, 0.055, elapsed).mul(smoothstep(0.16, bSeed.w.mul(2.5).add(0.55), elapsed).oneMinus());
-  const spread = smoothstep(0, 0.46, elapsed);
-  const sparkSize = bSeed.w.mul(0.20).add(0.13).mul(spread.mul(0.46).add(0.54));
-  const sparkTint = mix(GOLD, vec3(0.16, 0.78, 1.0), smoothstep(0.34, 0.64, bSeed.y));
+  const angle = bSeed.x.mul(TAU * 4);
+  const speed = bSeed.y.mul(bSeed.y).mul(10).add(2.2).mul(wakeMask.mul(0.76).oneMinus());
+  const transverse = vec3(incoming.y.negate(), incoming.x, 0);
+  const scatter = polar(angle, radius, elevation);
+  const debris = incoming.mul(scatter.x.mul(1.14).sub(0.38))
+    .add(transverse.mul(scatter.y.mul(0.72))).add(vec3(0, 0, scatter.z)).mul(speed);
+  const origin = impact.xyz.add(incoming.mul(wakeMask.mul(bSeed.y).mul(8.4)));
+  const burst = origin.add(debris.mul(flightTime)).sub(vec3(0, sparkAge.mul(sparkAge).mul(0.72), 0));
+  const life = bSeed.w.mul(1.86).add(0.68).add(wakeMask.mul(0.46));
+  const burn = smoothstep(0, 0.065, sparkAge).mul(smoothstep(0.16, life, sparkAge).oneMinus());
+  const spread = smoothstep(0, 0.46, sparkAge);
+  const sparkSize = bSeed.w.mul(0.16).add(0.11).mul(spread.mul(0.52).add(0.48)).mul(burn);
+  const streak = speed.mul(0.22).mul(smoothstep(0.12, 0.92, sparkAge).oneMinus()).add(1);
+  const sparkTint = mix(HONEY, ICE_CYAN, smoothstep(0.40, 0.85, bSeed.y.add(wakeMask.mul(0.26))));
   const bolideSparks = sprites(
     'Super Bolide Fragmentation',
-    1400,
+    fragmentCount,
     burst,
-    burn.mul(sparkSize),
-    sparkTint.mul(burn).mul(spread.mul(1.32).add(0.56)),
+    vec2(sparkSize.mul(streak), sparkSize),
+    sparkTint.mul(burn).mul(spread.mul(1.32).add(0.42)),
     starlight(float(0.68)),
   );
+  const projected = modelViewMatrix.mul(vec4(debris, 0)).xy;
+  bolideSparks.material.rotationNode = atan(projected.y, projected.x.add(0.00001));
   bolideSparks.renderOrder = 7;
   group.add(bolideSparks);
 
-  const shockElapsed = clamp(t.sub(impact.w), 0, 1.8);
-  const shockLife = smoothstep(0, 0.04, shockElapsed).mul(smoothstep(0.35, 1.5, shockElapsed).oneMinus());
-  const shockRad = shockElapsed.mul(11.5).add(0.6);
-  const ringR = length(q);
-  const ringShape = gaussian(ringR.sub(0.84).mul(26)).mul(0.32).add(exp(ringR.mul(ringR).mul(-6.5)).mul(0.12));
-  const shockRing = sprites(
-    'Bolide Shockwave Ring',
+  const afterglowLife = smoothstep(0, 0.05, elapsed).mul(smoothstep(0.10, 1.62, elapsed).oneMinus());
+  const axis = modelViewMatrix.mul(vec4(incoming, 0)).xy;
+  const afterglow = sprites(
+    'Bolide Ion Afterglow',
     1,
-    impact.xyz,
-    shockRad.mul(smoothstep(0, 0.005, shockLife)),
-    mix(ICE_CYAN, HONEY, 0.45).mul(shockLife.mul(1.5)),
-    ringShape,
+    impact.xyz.add(incoming.mul(elapsed.mul(1.45))),
+    vec2(elapsed.mul(9).add(4), elapsed.mul(4).add(1.6)).mul(smoothstep(0, 0.01, afterglowLife)),
+    mix(HONEY, ICE_CYAN, smoothstep(0, 0.92, elapsed)).mul(afterglowLife),
+    exp(r2.mul(-6.5)).mul(0.28).add(gaussian(q.y.mul(12)).mul(gaussian(q.x.mul(2.6))).mul(0.26)),
   );
-  shockRing.renderOrder = 6;
-  group.add(shockRing);
+  afterglow.material.rotationNode = atan(axis.y, axis.x.add(0.00001));
+  afterglow.renderOrder = 6;
+  group.add(afterglow);
 
   const target = new THREE.Vector3();
   let cursor = 0;
@@ -1252,6 +1286,7 @@ export function createPerseidMeteorShower(
     const impactX = 3.8 * span;
     const impactY = 4.6;
     bolideStartX = 24.0 * span;
+    incoming.value.set(bolideStartX - impactX, 15.8 - impactY, 0).normalize();
     shoot(impactX, impactY, -17.5, bolideStartX, 15.8, 1.56, at);
     impact.value.set(impactX, impactY, -17.5, at + 1.56);
     pending = true;
