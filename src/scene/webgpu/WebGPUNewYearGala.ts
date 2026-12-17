@@ -1613,9 +1613,10 @@ function shockRings(group: THREE.Group, u: GalaControls) {
   const ignition = mix(vCol, vec3(1.0, 0.96, 0.88), 0.58).mul(coreFlash.add(glare)).mul(flashEnv);
 
   const ringR = pow(vNorm, 0.58).mul(0.92).add(0.06);
-  const ringBand = gaussian(r.sub(ringR).mul(28.0));
+  const billow = sin(p.x.mul(14).add(vNorm.mul(3))).mul(cos(p.y.mul(19).sub(p.x.mul(6))));
+  const ringBand = gaussian(r.sub(ringR).add(billow.mul(0.025)).mul(19));
   const ringEnv = smoothstep(0.02, 0.14, vNorm).mul(vNorm.oneMinus().pow(1.85));
-  const shockWave = mix(vCol, CHAMPAGNE, 0.26).mul(ringBand).mul(ringEnv).mul(0.44);
+  const shockWave = mix(vCol, CHAMPAGNE, 0.26).mul(ringBand).mul(ringEnv).mul(smoothstep(-0.48, 0.68, billow)).mul(0.18);
 
   const quadSize = info.node.w.mul(float(1.65)).mul(active);
   const mesh = sprites(
@@ -2413,6 +2414,8 @@ export function createNewYearGala(
   function opening() {
     stopShow();
     pending.length = 0;
+    flashSlot = 0;
+    for (const color of u.uNyFlashColor) color.value.setScalar(0);
     origin.buffer.array.fill(-100);
     motion.buffer.array.fill(0);
     colorA.buffer.array.fill(0);

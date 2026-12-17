@@ -1035,8 +1035,8 @@ function sanctuaryAtmosphereAndRibbons(
   const spill = gaussian(abs(localX).sub(1.67).mul(1.06)).mul(gaussian(localZ.sub(5.0).mul(0.67)))
     .mul(firelight).mul(smoothstep(0.15, 0.55, snowIntro));
   const bank = gaussian(abs(p.y.sub(sCenter)).sub(sWidth).sub(0.55).mul(1.35));
-  const drift = pulse(p.y.mul(2.6).add(sin(xUn.mul(0.72).add(p.y.mul(0.53))).mul(1.9)));
-
+  const drift = pulse(p.y.mul(1.6).add(sin(xUn.mul(0.72).add(p.y.mul(0.53))).mul(1.9))
+    .add(sin(p.y.mul(1.13).sub(xUn.mul(0.39))).mul(1.45)));
 
   const frostCrystal = mx_fractal_noise_float(vec3(p.x.mul(3.4), p.y.mul(6.2), time.mul(0.08)), 2);
   const iceSparkle = pow(clamp(frostCrystal.mul(0.90).add(0.42)), 13.0);
@@ -1045,7 +1045,7 @@ function sanctuaryAtmosphereAndRibbons(
     .add(GOLD.mul(goldenRefl.mul(pow(streaks, 3).mul(sheen).mul(0.86).add(iceSparkle).add(0.055)).mul(firelight)))
     .add(HONEY.mul(boardRefl.mul(streaks.mul(0.48).add(0.14)).mul(0.30)))
     .mul(inStream);
-  const frostFloor = vec3(0.032, 0.076, 0.15).mul(drift.mul(0.38).add(0.23).add(bank.mul(0.62)))
+  const frostFloor = vec3(0.032, 0.076, 0.15).mul(drift.mul(0.14).add(0.35).add(bank.mul(0.62)))
     .add(vec3(0.58, 0.84, 1.0).mul(iceSparkle.mul(0.10)))
     .mul(valleyFade).mul(inStream.oneMinus())
     .add(GOLD.mul(spill.mul(0.18)));
