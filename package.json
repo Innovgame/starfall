@@ -10,6 +10,7 @@
     "deploy:cloudflare": "npx --yes wrangler@4.176.0 deploy",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "check:newyear": "node scripts/check-newyear.mjs",
     "check:dls": "node scripts/check-dls.mjs",
     "check:ui-layout": "node scripts/check-ui-layout.mjs"
   },

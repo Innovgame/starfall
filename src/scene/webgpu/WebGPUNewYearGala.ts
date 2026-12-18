@@ -6,6 +6,7 @@ import {
   pow, sin, smoothstep, sqrt, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { ExperienceCallbacks, SoundEngineAPI } from '../../contracts';
+import { NewYearFormations } from '../NewYearFormations';
 import type { QualityPreset } from '../../types';
 
 type Expr = THREE.Node<'float'>;
@@ -40,7 +41,7 @@ export interface GalaControls {
 export interface HarborGalaController {
   opening: () => void;
   launch: (x: number, y: number, z: number, kind?: HanabiPattern, audible?: boolean) => void;
-  nextFormation: () => string;
+  formations: NewYearFormations;
   stopShow: () => void;
   isActive: () => boolean;
   startShow: (text: string) => void;
@@ -1671,9 +1672,6 @@ function palaceLanternDrones(group: THREE.Group, preset: QualityPreset, u: GalaC
   );
   group.add(reflection);
 
-  const labels = ['星穹宫灯', '2027', '新年快乐', 'HAPPY NEW YEAR'];
-  let current = 0;
-
   function sampleText(label: string) {
     if (typeof document === 'undefined') {
       sampleOrnatePalaceLantern();
@@ -1758,14 +1756,13 @@ function palaceLanternDrones(group: THREE.Group, preset: QualityPreset, u: GalaC
     }
   }
 
-  function select(index: number, reveal = false) {
+  const formations = new NewYearFormations((formation, text, reveal) => {
     const fraction = THREE.MathUtils.smoothstep(progress.value, 0, 1);
     const from = start.buffer.array;
     const to = end.buffer.array;
     for (let i = 0; i < from.length; i++) from[i] += (to[i] - from[i]) * fraction;
-    current = index;
-    if (index === 0) sampleOrnatePalaceLantern();
-    else sampleText(labels[index]);
+    if (formation.id === 'lantern') sampleOrnatePalaceLantern();
+    else sampleText(text);
     if (reveal) {
       for (let i = 0; i < count; i++) {
         const tx = end.buffer.getX(i);
@@ -1778,33 +1775,18 @@ function palaceLanternDrones(group: THREE.Group, preset: QualityPreset, u: GalaC
     end.commit();
     progress.value = reveal ? 0.82 : 0;
     waveStart.value = u.time.value;
-    return labels[index];
-  }
+  });
 
-  let autoCycleTimer = 0;
   return {
+    formations,
     opening() {
-      autoCycleTimer = 0;
       lanternMix.value = 1;
-      return select(0, true);
-    },
-    next() {
-      autoCycleTimer = 0;
-      return select((current + 1) % 4);
-    },
-    blessing(text: string) {
-      autoCycleTimer = 0;
-      labels[2] = text.trim() || '新年快乐';
-      select(2);
+      formations.opening();
     },
     update(dt: number) {
       progress.value = Math.min(1, progress.value + dt * (progress.value >= 0.68 ? 0.24 : 0.62));
-      lanternMix.value = THREE.MathUtils.damp(lanternMix.value, current === 0 ? 1 : 0, 3.0, dt);
-      autoCycleTimer += dt;
-      if (autoCycleTimer >= 22) {
-        autoCycleTimer = 0;
-        select((current + 1) % 4);
-      }
+      lanternMix.value = THREE.MathUtils.damp(lanternMix.value, formations.current.id === 'lantern' ? 1 : 0, 3.0, dt);
+      formations.update(dt);
     },
   };
 }
@@ -2422,11 +2404,12 @@ export function createNewYearGala(
   return {
     opening,
     launch,
-    nextFormation: drones.next,
+    formations: drones.formations,
     stopShow,
     isActive: () => !!showEnd,
     startShow(text: string) {
-      drones.blessing(text);
+      drones.formations.setBlessing(text);
+      drones.formations.startShow();
       const already = !!showEnd;
       const t = u.time.value;
       showEnd = t + 14.5;

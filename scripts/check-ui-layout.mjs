@@ -189,6 +189,47 @@ async function runViewport(cdp, url, width, height, label) {
   })()`);
   assert(picker.open && picker.vertical && picker.closed, `[${label}] Scene picker failed: ${JSON.stringify(picker)}`);
 
+  const formations = await cdp.evalJs(`(() => {
+    const byId = id => document.getElementById(id);
+    const mobile = ${mobile};
+    const trigger = byId(mobile ? 'mob-btn-stage' : 'btn-formations');
+    const panel = byId(mobile ? 'mobile-sheet' : 'formation-picker');
+    const mode = () => byId('mode-label').textContent;
+    trigger.click();
+    const options = [...panel.querySelectorAll('[data-formation]')];
+    const visible = options.every(b => {
+      const r = b.getBoundingClientRect();
+      return r.width > 0 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
+    });
+    const year = panel.querySelector('[data-formation="year"]');
+    year.click();
+    const chosen = mode() === '2027' && byId('liauto-mode-label').textContent === '2027' &&
+      byId('mode-pips').children[2].classList.contains('active') && panel.hidden && document.activeElement === trigger;
+    trigger.click();
+    const active = panel.querySelector('[aria-pressed="true"][data-formation]')?.dataset.formation;
+    panel.querySelector('[data-formation="year"]').click();
+    const key = key => window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    key('x');
+    const next = mode();
+    key('3');
+    const direct = mode();
+    byId('btn-climax').click();
+    const salvo = mode();
+    if (mobile) {
+      trigger.click();
+      const target = panel.querySelector('[data-formation="year"]');
+      target.focus();
+      key('i');
+      if (document.activeElement !== target || byId('mobile-climax').getAttribute('aria-pressed') !== 'false') {
+        throw Error('Ending a salvo lost formation focus or left stale playback state');
+      }
+      byId('btn-sheet-close').click();
+    }
+    byId('btn-replay').click();
+    return [options.length, visible, chosen, active, next, direct, salvo, mode()];
+  })()`);
+  assert.deepEqual(formations, [4, true, true, 'year', '英文', '2027', '祝福', '宫灯'], `[${label}] formation picker: ${JSON.stringify(formations)}`);
+
   if (!mobile) {
     assert(report.themeWing && report.stageWing, `[${label}] Bottom wings missing`);
     assert.equal(report.themeWing.h, 48, `[${label}] Left wing height != 48px (${report.themeWing.h})`);
@@ -304,7 +345,16 @@ try {
   assert.deepEqual(themes, ['arctic-aurora', 'arctic-aurora', 'imperial-emerald']);
   console.log('PASS scene recommendations and explicit theme selection');
 
+  await cdp.evalJs(`localStorage.setItem('celestial-noel-blessing', JSON.stringify({ greetingTitle: 'Happy New Year', fireworkText: '2027 新年快乐' }))`);
   await runViewport(cdp, baseUrl, 1280, 720, '1280x720 compact');
+  const legacy = await cdp.evalJs(`(() => {
+    localStorage.removeItem('celestial-noel-blessing');
+    const text = () => document.getElementById('input-firework-text').value;
+    const current = text();
+    document.querySelector('[data-scene="snow"]').click();
+    return [current, text()];
+  })()`);
+  assert.deepEqual(legacy, ['新年快乐', '瑞雪兆丰年'], 'Legacy greeting must follow the scene');
   await runViewport(cdp, baseUrl, 390, 844, '390x844 mobile');
   await runViewport(cdp, baseUrl, 320, 568, '320x568 small phone');
 
@@ -354,7 +404,12 @@ try {
   })()`);
   assert(sharedOk.visible && sharedOk.audioCta && sharedOk.to === 'TO: Friend', `Shared link check failed: ${JSON.stringify(sharedOk)}`);
   assert.equal(sharedOk.theme, 'rose-gold', 'Scene recommendation replaced shared theme');
-  console.log('PASS [shared #share= link] BlessingFinale invitation + audio CTA verified');
+  const sharedOptions = await cdp.evalJs(`(() => {
+    document.getElementById('btn-formations').click();
+    return [...document.querySelectorAll('#formation-picker [data-formation]')].map(b => b.textContent);
+  })()`);
+  assert.deepEqual(sharedOptions, ['星穹宫灯', '祝福 · 2027', '2027', 'HAPPY NEW YEAR']);
+  console.log('PASS [shared #share= link] invitation, audio CTA and distinct formation labels');
 } finally {
   await cdp.close();
   server.httpServer.close();

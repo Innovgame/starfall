@@ -5,7 +5,6 @@ import './styles/theater.css';
 
 import { SoundEngine } from './audio/SoundEngine';
 import { resolveInitialSceneFromUrl, SCENE_MAP } from './config/scenes';
-import type { ExperienceAPI } from './contracts';
 import { createCinemaExperience } from './scene/RendererBackend';
 import {
   loadBlessing,
@@ -101,7 +100,7 @@ async function bootstrap(): Promise<void> {
   const blessingFinale = new BlessingFinale();
 
   let controls: Controls | null = null;
-  let experience: ExperienceAPI;
+  let experience: Awaited<ReturnType<typeof createCinemaExperience>>;
 
   setProgress(48, '正在初始化光影效果…');
 

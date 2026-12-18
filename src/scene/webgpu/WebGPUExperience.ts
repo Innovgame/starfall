@@ -7,6 +7,7 @@ import type {
   BlessingConfig, PhotoItem,
   SceneId, SceneMode, ThemeColorSet, ThemeId,
 } from '../../types';
+import { FORMATIONS, galaFrameSeconds } from '../NewYearFormations';
 import { WebGPUSceneNodes } from './WebGPUSceneNodes';
 
 const { clamp, damp, lerp } = THREE.MathUtils;
@@ -44,7 +45,6 @@ export class WebGPUExperience implements ExperienceAPI {
   private readonly quality = new AdaptiveQuality();
   private scene: SceneId;
   private levels = { meteor: 0, snow: 0 };
-  private newyearStep = 0;
   private bladeOpen = false;
   private showUntil = 0;
   private mode: SceneMode = 'tree';
@@ -121,7 +121,7 @@ export class WebGPUExperience implements ExperienceAPI {
   private readonly tick = (now: number) => {
     if (this.disposed) return;
     const frameMs = now - this.lastFrame;
-    const dt = clamp(frameMs * .001, .001, .05);
+    const dt = this.scene === 'newyear' ? galaFrameSeconds(frameMs) : clamp(frameMs * .001, .001, .05);
     this.lastFrame = now;
     if (this.viewport.density !== (window.devicePixelRatio || 1) || this.quality.sample(frameMs, document.hidden)) {
       this.resize();
@@ -366,11 +366,14 @@ export class WebGPUExperience implements ExperienceAPI {
     this.sound.playModeTransition(mode === 'nebula');
     this.callbacks.onModeChange?.(mode);
   }
+  get newYearFormations() {
+    return this.scene === 'newyear' ? this.nodes.gala.formations : undefined;
+  }
   toggleMode() {
     if (this.scene === 'newyear') {
-      const label = this.nodes.gala.nextFormation();
-      this.newyearStep = (this.newyearStep + 1) % 4;
-      this.callbacks.onStatus?.('无人机星光矩阵：' + label);
+      const formations = this.nodes.gala.formations;
+      formations.next();
+      this.callbacks.onStatus?.('无人机星光矩阵：' + formations.text);
       this.sound.playModeTransition(true);
     } else if (this.scene === 'meteor' || this.scene === 'snow') {
       const level = this.levels[this.scene] = (this.levels[this.scene] + 1) % 3;
@@ -382,8 +385,8 @@ export class WebGPUExperience implements ExperienceAPI {
   getMode() { return this.mode; }
   getSceneModeInfo() {
     if (this.scene === 'newyear') {
-      const step = this.newyearStep;
-      return { label: ['星穹阵', '2027 阵', '祈福灯', '贺岁阵'][step], step, total: 4, active: step > 0 };
+      const { current, step } = this.nodes.gala.formations;
+      return { label: current.label, step, total: FORMATIONS.length, active: step > 0 };
     }
     if (this.scene === 'snow') {
       const step = this.levels.snow;

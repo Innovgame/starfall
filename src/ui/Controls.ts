@@ -1,6 +1,7 @@
 import { SCENES, SCENE_MAP } from '../config/scenes';
 import { THEMES, THEME_MAP } from '../config/themes';
 import type { ExperienceAPI, SoundEngineAPI } from '../contracts';
+import { FORMATIONS, MANUAL_SECONDS, type NewYearFormations } from '../scene/NewYearFormations';
 import type { PhotoStore } from '../storage/PhotoStore';
 import type { ShareService } from '../storage/ShareService';
 import type {
@@ -17,7 +18,7 @@ import { icon, type IconName } from './icons';
 import { StudioBlade, type StudioTab } from './StudioBlade';
 
 export interface ControlsOptions {
-  experience: ExperienceAPI;
+  experience: ExperienceAPI & { readonly newYearFormations?: NewYearFormations };
   sound: SoundEngineAPI;
   photoStore: PhotoStore;
   shareService: ShareService;
@@ -28,7 +29,7 @@ export interface ControlsOptions {
   onPhotosChange: (next: PhotoItem[]) => void;
 }
 
-type OverlayId = 'scenes' | 'studio' | 'audio' | 'tools' | 'group' | 'tip' | 'mobile-theme' | 'mobile-stage';
+type OverlayId = 'formations' | 'scenes' | 'studio' | 'audio' | 'tools' | 'group' | 'tip' | 'mobile-theme' | 'mobile-stage';
 
 const availableScenes = SCENES.filter((scene) => scene.available);
 
@@ -57,7 +58,8 @@ function prefersReducedMotion(): boolean {
 }
 
 export class Controls {
-  private readonly experience: ExperienceAPI;
+  private readonly experience: ControlsOptions['experience'];
+  private formations?: NewYearFormations;
   private readonly sound: SoundEngineAPI;
   private readonly blessingFinale: BlessingFinale;
   private readonly ac = new AbortController();
@@ -122,6 +124,7 @@ export class Controls {
       initialPhotos: opts.initialPhotos,
       onBlessingChange: (next) => {
         opts.onBlessingChange(next);
+        this.syncFormationText(next.fireworkText);
         this.syncLiAutoBlessing(next);
       },
       onPhotosChange: (next) => {
@@ -181,6 +184,7 @@ export class Controls {
     const cur = this.studioBlade.getBlessing();
     const knownGreetings = new Set(SCENES.map((s) => s.defaultGreeting));
     const knownFireworks = new Set(SCENES.map((s) => s.defaultFireworkText));
+    knownFireworks.add('2027 新年快乐'); // Preset saved before the year became a separate shot.
     if (knownGreetings.has(cur.greetingTitle) || knownFireworks.has(cur.fireworkText)) {
       const next: BlessingConfig = {
         ...cur,
@@ -191,9 +195,18 @@ export class Controls {
       this.syncLiAutoBlessing(next);
     }
 
+    if (this.activeOverlay === 'formations') this.closeOverlay(false);
+    if (this.formations) this.formations.onChange = undefined;
+    this.formations = this.experience.newYearFormations;
+    document.getElementById('btn-formations')!.hidden = !this.formations;
+    if (this.formations) {
+      this.syncFormationText(this.studioBlade.getBlessing().fireworkText);
+      this.formations.onChange = () => this.syncMode(this.experience.getMode());
+    }
     this.studioBlade.syncSceneCallout(scene);
     this.syncMode(this.experience.getMode());
     this.syncFireworks(this.experience.isFireworksActive());
+    if (this.activeOverlay === 'mobile-stage') this.renderMobileSheet('stage');
     this.syncIndicators(false);
   }
 
@@ -219,8 +232,15 @@ export class Controls {
     const liautoMode = document.getElementById('liauto-mode-label');
     if (liautoMode) liautoMode.textContent = info.label;
 
-    if (this.activeOverlay === 'mobile-stage') {
-      this.renderMobileSheet('stage');
+    if (this.formations) {
+      document.querySelectorAll<HTMLElement>('[data-formation]').forEach((button) => {
+        button.setAttribute('aria-pressed', String(button.dataset.formation === this.formations?.current.id));
+      });
+    }
+    const cycle = document.getElementById('mobile-mode-cycle');
+    if (cycle) {
+      cycle.setAttribute('aria-pressed', String(info.active));
+      cycle.querySelector('span')!.textContent = info.label;
     }
   }
 
@@ -240,8 +260,10 @@ export class Controls {
     const liautoClimax = document.getElementById('liauto-climax-label');
     if (liautoClimax) liautoClimax.textContent = label;
 
-    if (this.activeOverlay === 'mobile-stage') {
-      this.renderMobileSheet('stage');
+    const climax = document.getElementById('mobile-climax');
+    if (climax) {
+      climax.setAttribute('aria-pressed', String(active));
+      climax.querySelector('span')!.textContent = label;
     }
   }
 
@@ -308,6 +330,7 @@ export class Controls {
   }
 
   public dispose(): void {
+    if (this.formations) this.formations.onChange = undefined;
     this.ac.abort();
     this.segObserver?.disconnect();
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
@@ -389,6 +412,45 @@ export class Controls {
     });
   }
 
+  private blessingLabel(text: string): string {
+    const value = text.trim() || SCENE_MAP.newyear.defaultFireworkText;
+    return FORMATIONS.some(({ id, title }) => id !== 'blessing' && title === value)
+      ? '祝福 · ' + value : value;
+  }
+
+  private syncFormationText(text: string): void {
+    this.formations?.setBlessing(text);
+    document.querySelectorAll('[data-formation="blessing"]').forEach((button) => {
+      button.textContent = this.blessingLabel(text);
+    });
+  }
+
+  private chooseFormation(step: number): void {
+    if (!this.formations) return;
+    this.blessingFinale.hide();
+    this.formations.choose(step);
+    this.sound.playModeTransition(true);
+    if (this.activeOverlay === 'formations' || this.activeOverlay === 'mobile-stage') this.closeOverlay(true);
+  }
+
+  private renderFormations(container: HTMLElement): void {
+    const grid = document.createElement('div');
+    grid.className = 'formation-grid';
+    FORMATIONS.forEach(({ id, title }, step) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.formation = id;
+      button.textContent = id === 'blessing' ? this.blessingLabel(this.studioBlade.getBlessing().fireworkText) : title;
+      button.setAttribute('aria-pressed', String(this.formations?.step === step));
+      button.addEventListener('click', () => this.chooseFormation(step));
+      grid.appendChild(button);
+    });
+    const hint = document.createElement('div');
+    hint.className = 'formation-hint';
+    hint.textContent = `无人机阵型 · 选择后停留 ${MANUAL_SECONDS} 秒`;
+    container.append(hint, grid);
+  }
+
   private renderMobileSheet(kind: 'theme' | 'stage'): void {
     const titleEl = document.getElementById('mobile-sheet-title');
     const bodyEl = document.getElementById('mobile-sheet-body');
@@ -438,13 +500,13 @@ export class Controls {
       return b;
     };
 
+    const cycle = mkBtn('layers', modeInfo.label, modeInfo.active, () => this.handleModeCycle());
+    cycle.id = 'mobile-mode-cycle';
+    const climax = mkBtn('flame', fwActive && scene === 'christmas' ? '停止烟花' : CLIMAX_LABELS[scene], fwActive, () => this.handleClimax());
+    climax.id = 'mobile-climax';
     grid.append(
-      mkBtn('flame', fwActive && scene === 'christmas' ? '停止烟花' : CLIMAX_LABELS[scene], fwActive, () => {
-        this.handleClimax();
-      }),
-      mkBtn('layers', modeInfo.label, modeInfo.active, () => {
-        this.handleModeCycle();
-      }),
+      climax,
+      cycle,
       mkBtn('rotateCw', rotating ? '环绕中' : '已暂停', rotating, () => {
         const next = !this.experience.isAutoRotate();
         this.experience.setAutoRotate(next);
@@ -453,6 +515,7 @@ export class Controls {
       })
     );
     bodyEl.appendChild(grid);
+    if (this.formations) this.renderFormations(bodyEl);
   }
 
   private syncTheme(id: ThemeId): void {
@@ -513,7 +576,14 @@ export class Controls {
     const tools = document.getElementById('tools-panel');
     const sheet = document.getElementById('mobile-sheet');
 
-    if (id === 'scenes') {
+    if (id === 'formations') {
+      const panel = document.getElementById('formation-picker')!;
+      panel.replaceChildren();
+      this.renderFormations(panel);
+      panel.hidden = false;
+      trigger?.setAttribute('aria-expanded', 'true');
+      panel.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+    } else if (id === 'scenes') {
       const list = document.getElementById('scene-switcher')!;
       list.hidden = false;
       trigger?.setAttribute('aria-expanded', 'true');
@@ -567,6 +637,10 @@ export class Controls {
     }
     if (audio) audio.hidden = true;
     if (tools) tools.hidden = true;
+    if (prev === 'formations') {
+      document.getElementById('formation-picker')!.hidden = true;
+      this.returnFocusEl?.setAttribute('aria-expanded', 'false');
+    }
     if (prev === 'scenes') {
       document.getElementById('scene-switcher')!.hidden = true;
       this.returnFocusEl?.setAttribute('aria-expanded', 'false');
@@ -650,7 +724,7 @@ export class Controls {
   private handleModeCycle(): void {
     this.blessingFinale.hide();
     this.experience.toggleMode();
-    this.syncMode(this.experience.getMode());
+    if (!this.formations) this.syncMode(this.experience.getMode());
   }
 
   private handleClimax(): void {
@@ -827,6 +901,9 @@ export class Controls {
       },
       { signal }
     );
+    document.getElementById('btn-formations')?.addEventListener('click', (e) => {
+      this.openOverlay('formations', e.currentTarget as HTMLElement);
+    }, { signal });
     document.getElementById('btn-mode')?.addEventListener('click', () => this.handleModeCycle(), { signal });
     document.getElementById('btn-climax')?.addEventListener('click', () => this.handleClimax(), { signal });
 
@@ -922,6 +999,12 @@ export class Controls {
   private bindLifecycle(): void {
     const { signal } = this.ac;
 
+    window.matchMedia('(width < 768px)').addEventListener('change', () => {
+      if (this.activeOverlay === 'formations' || this.activeOverlay === 'mobile-stage' || this.activeOverlay === 'mobile-theme') {
+        this.closeOverlay(false);
+      }
+    }, { signal });
+
     // Pointer-vs-keyboard focus hygiene & tooltip unmuting
     window.addEventListener(
       'pointerdown',
@@ -930,10 +1013,10 @@ export class Controls {
         this.wake();
         if (this.activeOverlay) {
           const target = e.target as Node;
-          const openPanel = document.querySelector('#scene-switcher:not([hidden]), #studio-blade:not([hidden]), #audio-panel:not([hidden]), #tools-panel:not([hidden]), .community-panel:not([hidden]), #mobile-sheet:not([hidden])');
+          const openPanel = document.querySelector('#formation-picker:not([hidden]), #scene-switcher:not([hidden]), #studio-blade:not([hidden]), #audio-panel:not([hidden]), #tools-panel:not([hidden]), .community-panel:not([hidden]), #mobile-sheet:not([hidden])');
           const insideTrigger =
             target instanceof Element &&
-            Boolean(target.closest('#btn-scenes, #btn-studio, #btn-audio, #btn-more, #community-actions button, #mob-btn-stage, #mob-btn-theme, #mob-btn-studio'));
+            Boolean(target.closest('#btn-formations, #btn-scenes, #btn-studio, #btn-audio, #btn-more, #community-actions button, #mob-btn-stage, #mob-btn-theme, #mob-btn-studio'));
           if (openPanel && !openPanel.contains(target) && !insideTrigger) {
             this.closeOverlay(false);
           }
@@ -1095,6 +1178,8 @@ export class Controls {
           this.syncAutoRotate(next);
         } else if (key === 'x' || key === 't') {
           this.handleModeCycle();
+        } else if (this.formations && /^[1-4]$/.test(key)) {
+          this.chooseFormation(Number(key) - 1);
         } else if (key === '1') {
           if (this.experience.getScene() === 'christmas') this.experience.setMode('tree');
           else this.handleModeCycle();

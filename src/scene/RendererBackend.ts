@@ -1,4 +1,4 @@
-import type { ExperienceAPI, ExperienceCallbacks, SoundEngineAPI } from '../contracts';
+import type { ExperienceCallbacks, SoundEngineAPI } from '../contracts';
 import type { SceneId, ThemeId } from '../types';
 import { WebGPUExperience } from './webgpu/WebGPUExperience';
 
@@ -10,7 +10,7 @@ export async function createCinemaExperience(
     initialTheme?: ThemeId;
     callbacks?: ExperienceCallbacks;
   } = {}
-): Promise<ExperienceAPI> {
+): Promise<WebGPUExperience> {
   const native = 'gpu' in navigator && !!navigator.gpu;
   try {
     const experience = new WebGPUExperience(canvas, sound, options, !native);

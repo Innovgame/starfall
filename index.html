@@ -112,6 +112,7 @@
         </header>
 
         <nav id="scene-switcher" class="glass-panel" aria-label="切换场景" hidden></nav>
+        <section id="formation-picker" class="glass-panel" aria-label="选择无人机阵型" hidden></section>
 
         <!-- BOTTOM SYMMETRICAL CRYSTAL WINGS (48px · >=420px Center Corridor) -->
         <footer id="hud-bottom">
@@ -152,6 +153,11 @@
             >
               <span id="mode-label" class="mode-step-label">星穹阵</span>
               <span id="mode-pips" class="mode-pips" aria-hidden="true"></span>
+            </button>
+            <button type="button" id="btn-formations" class="wing-icon-btn" hidden
+              aria-controls="formation-picker" aria-expanded="false" aria-label="选择无人机阵型"
+              data-tip="选择阵型 (1–4)" data-tip-pos="top">
+              <span data-icon="chevronRight" data-size="14" aria-hidden="true"></span>
             </button>
             <span class="bar-divider" aria-hidden="true"></span>
             <button
@@ -243,7 +249,7 @@
                   <span>天际烟花 / 无人机文字</span>
                   <span class="field-hint">1–12 字</span>
                 </label>
-                <input id="input-firework-text" class="dls-input" type="text" maxlength="12" placeholder="2027 新年快乐" />
+                <input id="input-firework-text" class="dls-input" type="text" maxlength="12" placeholder="新年快乐" />
               </div>
 
               <div class="blade-footer-row">

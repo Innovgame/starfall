@@ -287,6 +287,25 @@ button:disabled, input:disabled { cursor: default; opacity: 0.48; }
   color: var(--ink-1);
   transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
+#btn-formations { margin-left: -8px; color: var(--ink-2); }
+#btn-formations .ico { transform: rotate(-90deg); }
+#btn-formations[aria-expanded="true"] .ico { transform: rotate(90deg); }
+#formation-picker {
+  position: absolute; right: var(--edge-x); bottom: calc(var(--bottom) + var(--wing-height) + 10px);
+  z-index: var(--z-popover); width: 296px; max-height: calc(100% - var(--bottom) - var(--wing-height) - 24px);
+  overflow-y: auto; border-radius: var(--popover-radius); padding: 14px;
+}
+.formation-hint { font-size: var(--text-xs); color: var(--ink-2); }
+#formation-picker .formation-hint { margin: 0 2px 10px; }
+.formation-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.formation-grid button {
+  min-height: 44px; padding: 6px; border-radius: 12px; background: var(--glass-well-bg); box-shadow: var(--bevel-well);
+  color: var(--ink-1); font-size: var(--text-xs); font-weight: 500; overflow-wrap: anywhere;
+}
+.formation-grid button:hover { background: var(--glass-well-hover); }
+.formation-grid button[aria-pressed="true"] {
+  background: var(--active-solid-bg); color: var(--ink-on-active); box-shadow: var(--active-shadow);
+}
 .mode-step-btn:hover { background: var(--glass-well-hover); }
 .mode-step-label { font-size: var(--text-sm); font-weight: 500; line-height: 1; letter-spacing: 0.03em; white-space: nowrap; }
 .mode-pips { display: inline-flex; align-items: center; gap: 3px; height: 4px; }
