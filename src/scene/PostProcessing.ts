@@ -1,5 +1,6 @@
+import { THEME_GRADE } from '../config/themes';
 import * as THREE from 'three';
-import type { QualityPreset } from '../types';
+import type { QualityPreset, ThemeColorSet } from '../types';
 
 type Target = THREE.WebGLRenderTarget;
 
@@ -72,7 +73,8 @@ const composite = `
   uniform sampler2D bloom, flare;
   uniform vec2 star;
   uniform vec3 tint;
-  uniform float time, visibility, shock, strength, exposure, bars;
+  uniform vec3 gradeShadows, gradeLights;
+  uniform float time, visibility, shock, strength, exposure, bars, gallery;
   float grain(vec2 p) {
     return fract(52.982 * fract(dot(p + fract(time * 17.37) * 127., vec2(.06711056, .00583715))));
   }
@@ -111,7 +113,11 @@ const composite = `
     float noise = grain(gl_FragCoord.xy);
     c += texture2D(bloom,vUv).rgb * strength + texture2D(flare,vUv).rgb * .37 + shafts(noise);
     c *= exposure * (1. - .48 * smoothstep(.05,.58,r2));
-    c = aces(max(c,vec3(0.)));
+    c = max(c, vec3(0.));
+    float luma = dot(c, vec3(.2126, .7152, .0722));
+    vec3 tone = mix(gradeShadows, gradeLights, smoothstep(0., ${THEME_GRADE.midtones}, luma));
+    float weight = ${THEME_GRADE.strength} * (1. - gallery) * (1. - smoothstep(${THEME_GRADE.midtones}, ${THEME_GRADE.highlights}, luma));
+    c = aces(mix(c, tone * luma, weight));
     c = mix(c * 12.92, 1.055 * pow(c, vec3(1./2.4)) - .055, step(vec3(.0031308), c));
     c += (noise - .5) * .018;
     float border = bars * max(0., .5 - .5 * texel.y / (2.39 * texel.x));
@@ -131,6 +137,7 @@ export class CinematicPostProcessing {
     stridePx: { value: 1 }, tint: { value: new THREE.Color() }, coating: { value: 0 },
   });
   private readonly final = pass(composite, {
+    gradeShadows: { value: null }, gradeLights: { value: null }, gallery: { value: 0 },
     bloom: { value: null }, flare: { value: null }, star: { value: new THREE.Vector2() },
     tint: { value: new THREE.Color() }, time: { value: 0 }, visibility: { value: 0 },
     shock: { value: 0 }, strength: { value: 1 }, exposure: { value: 1 }, bars: { value: 0 },
@@ -170,7 +177,7 @@ export class CinematicPostProcessing {
   }
 
   render(params: {
-    time: number; flareTint: THREE.Color; starScreenPos: THREE.Vector2; starVisibility: number;
+    time: number; colors: ThemeColorSet; gallery: number; starScreenPos: THREE.Vector2; starVisibility: number;
     shockwave: number; cinemaMode: boolean; bloomStrength?: number; exposure?: number; audioEnergy?: number;
   }): void {
     this.draw(this.highlight, this.hdr, this.down[0]);
@@ -188,7 +195,7 @@ export class CinematicPostProcessing {
     for (let i = 0; i < 4; i++) {
       streakUniforms.stridePx.value = i === 3 ? Math.min(28, light.width * .038) : i * i + 1;
       if (i === 3) {
-        streakUniforms.tint.value.setRGB(1, .73, .42).lerp(params.flareTint, .38);
+        streakUniforms.tint.value.setRGB(1, .73, .42).lerp(params.colors.flareTint, .38);
         streakUniforms.coating.value = .68;
       }
       this.draw(this.horizontal, light, this.streaks[i % 2]);
@@ -198,9 +205,12 @@ export class CinematicPostProcessing {
     u.bloom.value = blurred.texture;
     u.flare.value = light.texture;
     u.time.value = params.time;
+    u.gradeShadows.value = params.colors.gradeShadows;
+    u.gradeLights.value = params.colors.gradeLights;
+    u.gallery.value = params.gallery;
     u.star.value.copy(params.starScreenPos);
     u.visibility.value = params.starVisibility;
-    u.tint.value.copy(params.flareTint);
+    u.tint.value.copy(params.colors.flareTint);
     u.shock.value = params.shockwave;
     u.strength.value = (params.bloomStrength ?? 1.15) * (1 + .12 * (params.audioEnergy ?? 0));
     u.exposure.value = params.exposure ?? 1;

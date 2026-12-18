@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Starfall · Theater Domain Panels (Creation Blade, Audio, Tools, PIP, Finale)
+   Starfall · Theater Domain Panels (Creation Blade, Audio, Tools, Finale)
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
@@ -95,7 +95,7 @@
 /* --------------------------------------------------------------------------
    2. UPPER-RIGHT POPOVERS · Audio (#audio-panel) & Theater Tools (#tools-panel)
    -------------------------------------------------------------------------- */
-#audio-panel, #tools-panel {
+#audio-panel, #tools-panel, .community-panel {
   position: absolute; top: var(--popover-top); right: var(--edge-x); z-index: var(--z-popover);
   padding: 12px; border-radius: var(--popover-radius);
   display: flex; flex-direction: column; gap: 8px;
@@ -104,7 +104,7 @@
 }
 #audio-panel { width: var(--audio-w); }
 #tools-panel { width: var(--tools-w); }
-:is(#audio-panel, #tools-panel) > * { flex-shrink: 0; }
+:is(#audio-panel, #tools-panel, .community-panel) > * { flex-shrink: 0; }
 
 .track-list { display: flex; flex-direction: column; gap: 3px; }
 .track-row {
@@ -123,83 +123,31 @@
 .track-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--paint-accent); opacity: 0; flex-shrink: 0; }
 .track-row[aria-current="true"] .track-dot { opacity: 1; box-shadow: 0 0 8px var(--paint-accent); }
 
-/* Tools Segmented Radios (Quality & Layout) */
-.tool-section { display: flex; flex-direction: column; gap: 5px; padding: 2px 4px; }
-.tool-sec-head { display: flex; align-items: center; justify-content: space-between; font-size: var(--text-xs); color: var(--ink-2); }
-.radio-well {
-  display: grid; gap: 3px; padding: 3px; border-radius: 10px;
-  background: var(--glass-well-bg); box-shadow: var(--bevel-well);
+.renderer-info {
+  display: flex; align-items: center; padding: 6px 4px 2px; gap: 6px;
+  font-size: var(--text-xs); color: var(--ink-2);
 }
-.radio-well.cols-4 { grid-template-columns: repeat(4, 1fr); }
-.radio-well.cols-3 { grid-template-columns: repeat(3, 1fr); }
-.radio-opt {
-  height: 28px; border-radius: 7px; font-size: var(--text-xs); font-weight: 500;
-  color: var(--ink-2); transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
-}
-.radio-opt:hover { color: var(--ink-1); background: var(--glass-well-hover); }
-.radio-opt[aria-checked="true"] { background: var(--active-solid-bg); box-shadow: var(--active-shadow); color: var(--ink-on-active); font-weight: 600; }
 
-/* Community Sub-View inside Tools Popover */
-.subview-head { display: flex; align-items: center; gap: 6px; padding-bottom: 4px; border-bottom: 1px solid var(--hairline); }
-.subview-head strong { font-size: var(--text-sm); font-weight: 600; color: var(--ink-1); }
+/* Community popovers follow the top-left shortcuts. */
+.community-panel {
+  right: auto; left: var(--edge-x); width: min(var(--tools-w), 100% - 2 * var(--edge-x));
+}
 .qr-card-well {
   display: flex; flex-direction: column; align-items: center; gap: 8px;
   padding: 12px; border-radius: var(--r-md); background: var(--glass-well-bg); box-shadow: var(--bevel-well);
   text-align: center;
 }
 .qr-frame {
-  width: 144px; height: 144px; padding: 6px; border-radius: var(--r-sm);
-  background: var(--p-obsidian-950); box-shadow: var(--bevel-well);
-  display: grid; place-items: center; overflow: hidden;
+  width: min(100%, 192px); height: auto; padding: 6px; border-radius: var(--r-sm);
+  background: var(--ink-1);
 }
-.qr-frame img, .qr-frame canvas { width: 100%; height: 100%; object-fit: contain; border-radius: 4px; }
 .qr-meta-text { margin: 0; font-size: var(--text-xs); color: var(--ink-2); line-height: 1.45; }
-.qr-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.tip-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.tip-pair .qr-frame { width: 100%; height: auto; aspect-ratio: 1; }
 .tip-badge { font-size: var(--text-2xs); font-weight: 600; letter-spacing: 0.06em; }
 .tip-badge.wechat { color: var(--p-wechat-green); }
 .tip-badge.alipay { color: var(--p-alipay-blue); }
 
 /* --------------------------------------------------------------------------
-   3. HAND GESTURE PIP (#cam-panel) & FINGERTIP RETICLE (#gesture-reticle)
-   -------------------------------------------------------------------------- */
-#cam-panel {
-  position: absolute; right: var(--edge-x); bottom: calc(var(--bottom) + var(--wing-h) + 14px);
-  width: 244px; padding: 10px; border-radius: var(--r-lg); z-index: var(--z-blade);
-  display: flex; flex-direction: column; gap: 8px;
-}
-#cam-panel.hidden, #gesture-reticle.hidden { display: none !important; }
-.cam-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.cam-status { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs); font-weight: 500; color: var(--ink-1); min-width: 0; }
-.cam-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--p-live-mint); box-shadow: 0 0 8px var(--p-live-mint); flex-shrink: 0; }
-#cam-gesture-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cam-viewport {
-  position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: var(--r-sm);
-  overflow: hidden; background: var(--p-obsidian-950); box-shadow: var(--bevel-well);
-}
-.cam-viewport video, .cam-viewport canvas {
-  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1);
-}
-.cam-guide { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-.cam-chip {
-  height: 24px; padding: 0 7px; border-radius: 7px;
-  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  font-size: var(--text-2xs); color: var(--ink-3); background: var(--glass-well-bg); box-shadow: var(--bevel-well);
-  transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
-}
-.cam-chip.active { background: var(--active-solid-bg); color: var(--ink-on-active); box-shadow: var(--active-shadow); }
-
-#gesture-reticle {
-  position: fixed; top: 0; left: 0; width: 48px; height: 48px; margin: -24px 0 0 -24px;
-  border-radius: 50%; border: 1.5px dashed var(--paint-accent); z-index: var(--z-reticle);
-  pointer-events: none; box-shadow: 0 0 18px color-mix(in srgb, var(--paint-accent) 45%, transparent);
-  transition: width var(--dur-fast) var(--ease-out), height var(--dur-fast) var(--ease-out), border-style var(--dur-fast);
-}
-#gesture-reticle.pinching { width: 28px; height: 28px; margin: -14px 0 0 -14px; border-style: solid; }
-
-/* --------------------------------------------------------------------------
-   4. LI AUTO 32:9 DUAL-SCREEN CO-PILOT BLADE (#liauto-wing)
+   3. LI AUTO 32:9 DUAL-SCREEN CO-PILOT BLADE (#liauto-wing)
    -------------------------------------------------------------------------- */
 #liauto-wing {
   position: absolute; top: 50%; left: clamp(54%, 74%, calc(100% - 372px));
@@ -232,10 +180,9 @@ body:not(.is-liauto-dual) #btn-liauto-restore,
   transition: background var(--dur-fast) var(--ease-out);
 }
 .liauto-touch-btn:hover { background: var(--glass-well-hover); }
-.liauto-touch-btn.span-2 { grid-column: 1 / -1; background: var(--metal-btn-bg); box-shadow: var(--metal-btn-shadow); }
 
 /* --------------------------------------------------------------------------
-   5. OPENING CALLIGRAPHIC GREETING CARD (#blessing-finale-overlay)
+   4. OPENING CALLIGRAPHIC GREETING CARD (#blessing-finale-overlay)
    -------------------------------------------------------------------------- */
 #blessing-finale-overlay {
   position: absolute; inset: 0; z-index: var(--z-finale);
@@ -278,7 +225,6 @@ body:not(.is-liauto-dual) #btn-liauto-restore,
     max-height: min(64dvh, 100dvh - var(--popover-top) - var(--bottom));
   }
   #audio-panel, #tools-panel { left: var(--edge-x); right: var(--edge-x); width: auto; }
-  #cam-panel { right: var(--edge-x); bottom: calc(var(--bottom) + 64px); width: 204px; }
   .photo-del { opacity: 1; }
   #liauto-wing, #btn-liauto-restore { display: none !important; }
 }
@@ -287,6 +233,6 @@ body:not(.is-liauto-dual) #btn-liauto-restore,
   .finale-line { animation: none !important; }
 }
 /* Keyboard focus parity */
-.track-row:focus-visible, .radio-opt:focus-visible, .liauto-touch-btn:focus-visible, .photo-del:focus-visible {
+.track-row:focus-visible, .liauto-touch-btn:focus-visible, .photo-del:focus-visible {
   outline: 1.5px solid var(--focus-ring); outline-offset: 2px;
 }

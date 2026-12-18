@@ -30,28 +30,25 @@
       </div>
 
       <div id="hud" class="hud">
-        <!-- TOP BAR (44px · 3-Column Grid) -->
+        <!-- TOP BAR -->
         <header id="hud-top">
-          <div id="brand-mark" aria-label="Starfall 星落剧场">
-            <span class="brand-blade" aria-hidden="true"></span>
-            <div class="brand-copy">
-              <h1 class="brand-title">STARFALL</h1>
-              <div class="brand-meta">
-                <span id="backend-dot" class="brand-dot" aria-hidden="true"></span>
-                <span id="backend-label">WebGPU</span>
-                <span class="meta-sep" aria-hidden="true">·</span>
-                <span id="scene-subtitle">海灯盛世新年烟花</span>
-              </div>
+          <div class="brand-row">
+            <h1 id="brand-mark">
+              <button type="button" id="btn-scenes" class="glass-bar" aria-controls="scene-switcher" aria-expanded="false">
+                <span class="brand-blade" aria-hidden="true"></span>
+                <span class="brand-copy">
+                  <span class="brand-title">STARFALL</span>
+                  <span id="scene-name"></span>
+                </span>
+                <span class="scene-chevron" data-icon="chevronRight" data-size="14" aria-hidden="true"></span>
+              </button>
+            </h1>
+            <div id="community-actions" role="group" aria-label="社区与赞助" hidden>
+              <button type="button" id="btn-group" aria-controls="cpane-group" aria-expanded="false" hidden>社区</button>
+              <span aria-hidden="true" hidden>·</span>
+              <button type="button" id="btn-tip" aria-controls="cpane-tip" aria-expanded="false" hidden>赞助</button>
             </div>
           </div>
-
-          <nav id="scene-switcher" class="glass-bar segmented" role="tablist" aria-label="剧目切换">
-            <span class="seg-thumb" aria-hidden="true"></span>
-            <button type="button" class="scene-btn" role="tab" data-scene="newyear" aria-selected="true">新年烟花</button>
-            <button type="button" class="scene-btn" role="tab" data-scene="christmas" aria-selected="false">星穹圣诞</button>
-            <button type="button" class="scene-btn" role="tab" data-scene="snow" aria-selected="false">冬夜雪境</button>
-            <button type="button" class="scene-btn" role="tab" data-scene="meteor" aria-selected="false">流星雨</button>
-          </nav>
 
           <div id="top-tools" class="glass-bar" aria-label="剧场控制">
             <button
@@ -60,6 +57,7 @@
               class="tool-labeled"
               aria-expanded="false"
               aria-pressed="false"
+              aria-label="交响乐章"
               aria-controls="audio-panel"
               data-tip="交响乐章 (M)"
             >
@@ -71,6 +69,7 @@
               id="btn-cinema"
               class="tool-labeled"
               aria-pressed="false"
+              aria-label="电影模式"
               data-tip="2.39:1 电影模式 (C)"
             >
               <span data-icon="cinema"></span>
@@ -89,17 +88,30 @@
             </button>
             <button
               type="button"
+              id="btn-pure-view"
+              class="tool-labeled"
+              aria-label="隐藏界面，轻点画面恢复"
+              aria-keyshortcuts="H"
+              data-tip="隐藏界面 (H) · 轻点恢复"
+            >
+              <span data-icon="eyeOff" data-size="16"></span>
+              <span class="tool-label">隐藏</span>
+            </button>
+            <button
+              type="button"
               id="btn-more"
               class="tool-icon"
               aria-expanded="false"
               aria-controls="tools-panel"
-              aria-label="剧场工具"
-              data-tip="剧场工具"
+              aria-label="更多信息"
+              data-tip="更多信息"
             >
               <span data-icon="more"></span>
             </button>
           </div>
         </header>
+
+        <nav id="scene-switcher" class="glass-panel" aria-label="切换场景" hidden></nav>
 
         <!-- BOTTOM SYMMETRICAL CRYSTAL WINGS (48px · >=420px Center Corridor) -->
         <footer id="hud-bottom">
@@ -322,11 +334,11 @@
         </section>
 
         <!-- UPPER-RIGHT THEATER TOOLS POPOVER (268px) -->
-        <section id="tools-panel" class="glass-panel" hidden aria-label="剧场工具">
+        <section id="tools-panel" class="glass-panel" hidden aria-label="更多信息">
           <div id="tools-main" class="menu-list">
             <div class="popover-eyebrow">
               <span>THEATER TOOLS</span>
-              <span>剧场工具</span>
+              <span>更多信息</span>
             </div>
 
             <button type="button" id="btn-replay" class="menu-item">
@@ -344,118 +356,49 @@
               <span class="menu-text">捕捉高清剧照</span>
               <kbd class="menu-kbd">P</kbd>
             </button>
-            <button type="button" id="btn-pure-view" class="menu-item">
-              <span class="menu-ico" data-icon="eyeOff"></span>
-              <span class="menu-text">纯净赏景</span>
-              <kbd class="menu-kbd">H</kbd>
-            </button>
 
             <div class="menu-sep"></div>
-
-            <div class="tool-section">
-              <div class="tool-sec-head">
-                <span>渲染画质</span>
-                <span id="quality-meta" class="mono">电影</span>
-              </div>
-              <div id="quality-radios" class="radio-well cols-4" role="radiogroup" aria-label="画质档位">
-                <button type="button" class="radio-opt" role="radio" data-quality="low" aria-checked="false">流畅</button>
-                <button type="button" class="radio-opt" role="radio" data-quality="medium" aria-checked="false">标准</button>
-                <button type="button" class="radio-opt" role="radio" data-quality="high" aria-checked="true">电影</button>
-                <button type="button" class="radio-opt" role="radio" data-quality="ultra" aria-checked="false">IMAX</button>
-              </div>
+            <div class="renderer-info">
+              <span class="menu-ico" data-icon="cpu" aria-hidden="true"></span>
+              <span class="menu-text">当前渲染模式</span>
+              <span id="renderer-mode" class="mono"></span>
             </div>
+          </div>
+        </section>
 
-            <div class="tool-section">
-              <div class="tool-sec-head">
-                <span>屏幕构图</span>
-                <kbd class="menu-kbd">W</kbd>
-              </div>
-              <div id="layout-radios" class="radio-well cols-3" role="radiogroup" aria-label="屏幕布局">
-                <button type="button" class="radio-opt" role="radio" data-layout="standard" aria-checked="true">标准</button>
-                <button type="button" class="radio-opt" role="radio" data-layout="ultrawide" aria-checked="false">带鱼屏</button>
-                <button type="button" class="radio-opt" role="radio" data-layout="liauto-dual" aria-checked="false">理想双联</button>
-              </div>
-            </div>
-
-            <button type="button" id="btn-renderer-switch" class="menu-item">
-              <span class="menu-ico" data-icon="cpu"></span>
-              <span id="renderer-switch-text" class="menu-text">切换至 WebGL2 HDR</span>
-              <span id="renderer-switch-tag" class="menu-tag">重载</span>
-            </button>
-
-            <div class="menu-sep"></div>
-
-            <button type="button" id="btn-cam-switch" class="menu-item" role="switch" aria-checked="false">
-              <span class="menu-ico" data-icon="hand"></span>
-              <span class="menu-text">手势隔空控场</span>
-              <span class="ui-switch" aria-hidden="true"></span>
-            </button>
-
-            <button type="button" id="btn-open-community" class="menu-item">
-              <span class="menu-ico" data-icon="users"></span>
-              <span class="menu-text">交流群与赞赏支持</span>
-              <span class="menu-ico" data-icon="chevronRight" data-size="14"></span>
+        <section id="cpane-group" class="glass-panel community-panel" hidden aria-labelledby="community-title">
+          <div class="blade-head">
+            <h2 class="blade-title" id="community-title">星落剧场社区</h2>
+            <button type="button" class="circle-btn" aria-label="关闭社区面板">
+              <span data-icon="close" data-size="14"></span>
             </button>
           </div>
+          <p class="qr-meta-text">分享你拍下的剧照，聊聊下一幕想看什么。</p>
+          <div class="qr-card-well" hidden>
+            <img id="img-qr-group" class="qr-frame" alt="交流群二维码" />
+            <p class="qr-meta-text">扫码加入星落剧场交流群</p>
+            <a class="ghost-btn" href="https://github.com/Innovgame/starfall" target="_blank" rel="noopener noreferrer">
+              <span>在 GitHub 上查看项目</span>
+              <span data-icon="externalLink" data-size="12"></span>
+            </a>
+          </div>
+        </section>
 
-          <!-- SUB-VIEW: COMMUNITY & TIP -->
-          <div id="tools-community" class="blade-pane" hidden>
-            <div class="subview-head">
-              <button type="button" id="btn-community-back" class="circle-btn" aria-label="返回剧场工具">
-                <span data-icon="chevronLeft" data-size="14"></span>
-              </button>
-              <strong>交流群与赞赏支持</strong>
-            </div>
-
-            <div id="community-tabs" class="well-tabs cols-2 segmented" role="tablist">
-              <span class="seg-thumb" aria-hidden="true"></span>
-              <button type="button" class="well-tab" role="tab" data-ctab="group" aria-selected="true">交流群</button>
-              <button type="button" class="well-tab" role="tab" data-ctab="tip" aria-selected="false">赞赏支持</button>
-            </div>
-
-            <div id="cpane-group" class="qr-card-well">
-              <div class="qr-frame">
-                <img id="img-qr-group" alt="交流群二维码" hidden />
-                <canvas id="canvas-qr-group" width="132" height="132"></canvas>
-              </div>
-              <p id="community-group-desc" class="qr-meta-text"></p>
-              <div class="qr-actions">
-                <button type="button" id="btn-upload-qr-group" class="ghost-btn">替换群码</button>
-                <button type="button" id="btn-reset-qr-group" class="ghost-btn" hidden>还原</button>
-                <a id="link-community-repo" class="ghost-btn" target="_blank" rel="noopener noreferrer">
-                  <span>GitHub</span>
-                  <span data-icon="externalLink" data-size="12"></span>
-                </a>
-              </div>
-            </div>
-
-            <div id="cpane-tip" class="blade-pane" hidden>
-              <div class="tip-pair">
-                <div class="qr-card-well">
-                  <span class="tip-badge wechat">微信赞赏</span>
-                  <div class="qr-frame">
-                    <img id="img-qr-wechat" alt="微信赞赏码" hidden />
-                    <canvas id="canvas-qr-wechat" width="108" height="108"></canvas>
-                  </div>
-                  <div class="qr-actions">
-                    <button type="button" id="btn-upload-qr-wechat" class="ghost-btn">替换</button>
-                    <button type="button" id="btn-reset-qr-wechat" class="ghost-btn" hidden>还原</button>
-                  </div>
-                </div>
-                <div class="qr-card-well">
-                  <span class="tip-badge alipay">支付宝</span>
-                  <div class="qr-frame">
-                    <img id="img-qr-alipay" alt="支付宝打赏码" hidden />
-                    <canvas id="canvas-qr-alipay" width="108" height="108"></canvas>
-                  </div>
-                  <div class="qr-actions">
-                    <button type="button" id="btn-upload-qr-alipay" class="ghost-btn">替换</button>
-                    <button type="button" id="btn-reset-qr-alipay" class="ghost-btn" hidden>还原</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <input id="community-qr-input" type="file" accept="image/*" hidden />
+        <section id="cpane-tip" class="glass-panel community-panel" hidden aria-labelledby="sponsor-title">
+          <div class="blade-head">
+            <h2 class="blade-title" id="sponsor-title">赞助星落剧场</h2>
+            <button type="button" class="circle-btn" aria-label="关闭赞助面板">
+              <span data-icon="close" data-size="14"></span>
+            </button>
+          </div>
+          <p class="qr-meta-text">星落剧场免费开源。你的赞助将帮助我们维护项目、创作新场景。</p>
+          <div class="qr-card-well" hidden>
+            <span class="tip-badge wechat">微信扫码赞助</span>
+            <img id="img-qr-wechat" class="qr-frame" alt="微信赞赏码" />
+          </div>
+          <div class="qr-card-well" hidden>
+            <span class="tip-badge alipay">支付宝扫码赞助</span>
+            <img id="img-qr-alipay" class="qr-frame" alt="支付宝赞助码" />
           </div>
         </section>
 
@@ -470,29 +413,6 @@
           </div>
           <div id="mobile-sheet-body" class="sheet-body"></div>
         </section>
-
-        <!-- HAND GESTURE PIP (Only visible when HandController active) -->
-        <aside id="cam-panel" class="glass-panel hidden" aria-label="手势识别监视窗">
-          <div class="cam-head">
-            <div class="cam-status">
-              <span class="cam-dot" aria-hidden="true"></span>
-              <span id="cam-gesture-label">等待检测</span>
-            </div>
-            <button type="button" id="btn-cam-close" class="circle-btn" aria-label="关闭手势识别">
-              <span data-icon="close" data-size="13"></span>
-            </button>
-          </div>
-          <div class="cam-viewport">
-            <video id="cam-video" playsinline muted></video>
-            <canvas id="cam-overlay"></canvas>
-          </div>
-          <div class="cam-guide" aria-label="手势指令说明">
-            <span class="cam-chip" data-gesture="fist">握拳 · 聚树</span>
-            <span class="cam-chip" data-gesture="open">张掌 · 星云</span>
-            <span class="cam-chip" data-gesture="pinch">捏合 · 抓照</span>
-            <span class="cam-chip" data-gesture="countdown">3-2-1 · 烟花</span>
-          </div>
-        </aside>
 
         <!-- LI AUTO 32:9 DUAL-SCREEN CO-PILOT BLADE -->
         <aside id="liauto-wing" class="glass-panel" aria-label="理想副驾全景互动卡">
@@ -531,10 +451,6 @@
               <span data-icon="sparkles" data-size="15"></span>
               <span>创作定制</span>
             </button>
-            <button type="button" id="btn-liauto-center" class="liauto-touch-btn span-2">
-              <span data-icon="monitor" data-size="15"></span>
-              <span>切换至带鱼屏居中视图</span>
-            </button>
           </div>
         </aside>
         <button type="button" id="btn-liauto-restore" class="glass-bar" hidden>
@@ -542,9 +458,6 @@
           <span>副驾互动卡</span>
         </button>
       </div>
-
-      <!-- GESTURE RETICLE -->
-      <div id="gesture-reticle" class="hidden" aria-hidden="true"></div>
 
       <!-- CALLIGRAPHIC OPENING GREETING CARD (Shared link invitation & preview) -->
       <div id="blessing-finale-overlay" class="hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-label="专属星穹贺卡">
@@ -581,7 +494,7 @@
           <strong>STARFALL</strong>
           <span id="load-pct" class="load-pct">0%</span>
           <div id="load-rail" class="rail" aria-hidden="true"></div>
-          <span id="load-stage" class="load-stage">正在初始化 WebGPU / WebGL2 光影引擎…</span>
+          <span id="load-stage" class="load-stage">正在准备剧场…</span>
         </div>
       </div>
 
@@ -589,7 +502,7 @@
       <div id="webgl-error" hidden role="alert">
         <div class="error-card glass-panel">
           <h2>无法启动 Starfall 星落剧场</h2>
-          <p id="webgl-error-text">请使用支持 WebGPU 或 WebGL2 的最新版 Chrome、Edge、Safari 或 Firefox，并确认已开启硬件加速。</p>
+          <p id="webgl-error-text">请开启浏览器硬件加速后刷新页面，或尝试更新浏览器。</p>
         </div>
       </div>
     </div>

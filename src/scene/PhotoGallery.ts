@@ -939,31 +939,6 @@ export class PhotoGallery {
     return true;
   }
 
-  public focusNearestToCamera(camera: THREE.PerspectiveCamera): boolean {
-    if (this.entries.length === 0) return false;
-
-    let best: MedallionEntry | null = null;
-    let bestDistSq = Infinity;
-
-    for (let i = 0; i < this.entries.length; i++) {
-      const entry = this.entries[i];
-      if (entry.photo.id === this.focusedId && this.entries.length > 1) {
-        continue;
-      }
-      const distSq = entry.root.position.distanceToSquared(camera.position);
-      if (distSq < bestDistSq) {
-        bestDistSq = distSq;
-        best = entry;
-      }
-    }
-
-    if (!best) {
-      best = this.entries[0];
-    }
-
-    return this.focusPhotoById(best.photo.id);
-  }
-
   public unfocus(): void {
     if (this.focusedId === null) return;
     this.focusedId = null;

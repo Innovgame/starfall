@@ -64,7 +64,7 @@ if (!iconsTs.includes('viewBox="0 0 24 24"') || !iconsTs.includes('stroke-width=
 }
 
 const emojiRegex = /[\p{Extended_Pictographic}\p{Emoji_Presentation}\u20e3]/u;
-const uiFiles = ['src/interaction/HandController.ts'];
+const uiFiles = [];
 for (const file of readdirSync(resolve(root, 'src/ui'))) {
   if (file.endsWith('.ts')) uiFiles.push(`src/ui/${file}`);
 }

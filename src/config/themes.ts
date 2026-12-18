@@ -102,6 +102,15 @@ export const THEME_MAP: Record<ThemeId, ThemePalette> = THEMES.reduce(
   {} as Record<ThemeId, ThemePalette>
 );
 
+// Shared linear HDR split toning. Unit luminance keeps exposure stable across palettes.
+export const THEME_GRADE = { strength: 0.38, midtones: 0.32, highlights: 1.6 } as const;
+
+function gradeTint(base: string, other: string, blend: number): THREE.Color {
+  const color = new THREE.Color(base).lerp(new THREE.Color(other), blend);
+  const luma = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+  return color.multiplyScalar(1 / Math.max(luma, 0.001));
+}
+
 export function createThemeColorSet(palette: ThemePalette): ThemeColorSet {
   return {
     primary: new THREE.Color(palette.primary),
@@ -116,6 +125,8 @@ export function createThemeColorSet(palette: ThemePalette): ThemeColorSet {
     skyBottom: new THREE.Color(palette.skyBottom),
     flareTint: new THREE.Color(palette.flareTint),
     galaxyBase: new THREE.Color(palette.galaxyBase),
+    gradeShadows: gradeTint(palette.galaxyBase, palette.primary, 0.45),
+    gradeLights: gradeTint(palette.primary, palette.secondary, 0.44),
   };
 }
 
@@ -136,6 +147,8 @@ export function lerpThemeColorSet(
   current.skyBottom.lerp(target.skyBottom, alpha);
   current.flareTint.lerp(target.flareTint, alpha);
   current.galaxyBase.lerp(target.galaxyBase, alpha);
+  current.gradeShadows.lerp(target.gradeShadows, alpha);
+  current.gradeLights.lerp(target.gradeLights, alpha);
 }
 
 export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {

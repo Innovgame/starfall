@@ -75,6 +75,7 @@ function controls(colors: ThemeColorSet) {
     time: uniform(0), intro: uniform(0), morph: uniform(0), diskAngle: uniform(0), shock: uniform(0), flash: uniform(0),
     wideSpan: uniform(1), cinemaBars: uniform(0), shimmer: uniform(0), pointer: uniform(new THREE.Vector3()),
     bass: uniform(0), beat: uniform(0), energy: uniform(0), worldPerPixel: uniform(.001),
+    gradeShadows: uniform(colors.gradeShadows), gradeLights: uniform(colors.gradeLights),
     primary: uniform(colors.primary), secondary: uniform(colors.secondary), accent: uniform(colors.accent),
     star: uniform(colors.star), ribbonA: uniform(colors.ribbonA), ribbonB: uniform(colors.ribbonB),
     skyTop: uniform(colors.skyTop), skyBottom: uniform(colors.skyBottom), galaxyBase: uniform(colors.galaxyBase),
@@ -577,7 +578,6 @@ export class WebGPUSceneNodes {
   }
 
   private build(preset: QualityPreset) {
-    this.post.quality(preset);
     this.batches.add(tree(preset, this.u));
     ribbons(this.batches, preset, this.u);
     garlands(this.batches, this.u);
@@ -609,17 +609,8 @@ export class WebGPUSceneNodes {
     if (this.newYearGroup.visible) this.gala.opening();
   }
 
-  rebuild(preset: QualityPreset) {
-    this.gala.stopShow();
-    release(this.meteorGroup);
-    release(this.snowGroup);
-    release(this.newYearGroup);
-    release(this.stars);
-    release(this.batches);
-    this.pools.length = 0;
-    this.fireworks.stopShow();
-    this.fireworks.rebuild(preset);
-    this.build(preset);
+  setOpticsQuality(preset: QualityPreset) {
+    this.post.quality(preset);
   }
 
   setPhotos(photos: PhotoItem[]) {

@@ -1,9 +1,11 @@
+import { applyViewport, framingOffset, measureViewport, observeViewport, projectViewport, type Viewport } from '../Viewport';
 import * as THREE from 'three/webgpu';
-import { createThemeColorSet, lerpThemeColorSet, QUALITY_PRESETS, THEME_MAP } from '../../config/themes';
+import { AdaptiveQuality } from '../AdaptiveQuality';
+import { SceneTheme } from '../SceneTheme';
 import type { ExperienceAPI, ExperienceCallbacks, SoundEngineAPI } from '../../contracts';
 import type {
-  BlessingConfig, DisplayLayoutMode, EffectiveDisplayLayout, GestureState, PhotoItem,
-  QualityLevel, SceneId, SceneMode, ThemeColorSet, ThemeId,
+  BlessingConfig, PhotoItem,
+  SceneId, SceneMode, ThemeColorSet, ThemeId,
 } from '../../types';
 import { WebGPUSceneNodes } from './WebGPUSceneNodes';
 
@@ -19,13 +21,11 @@ const atmosphereLabels = {
   meteor: ['静谧流星雨', '英仙座大爆发', '史诗流星暴雨'],
   snow: ['静谧微雪', '浪漫纷雪', '极夜暴风雪'],
 };
-const layouts: DisplayLayoutMode[] = ['auto', 'ultrawide', 'liauto-dual', 'standard'];
 
 export class WebGPUExperience implements ExperienceAPI {
   private readonly renderer: THREE.WebGPURenderer;
   private readonly camera = new THREE.PerspectiveCamera(45, 1, .1, 260);
   private readonly callbacks: ExperienceCallbacks;
-  private readonly adapter: string;
   private readonly events = new AbortController();
   private readonly orbit = HOME.clone();
   private readonly target = HOME.clone();
@@ -40,17 +40,15 @@ export class WebGPUExperience implements ExperienceAPI {
   private moved = 0;
   private nodes!: WebGPUSceneNodes;
   private readonly colors: ThemeColorSet;
-  private targetColors: ThemeColorSet;
-  private theme: ThemeId;
-  private quality: QualityLevel;
+  private readonly theme: SceneTheme;
+  private readonly quality = new AdaptiveQuality();
   private scene: SceneId;
   private levels = { meteor: 0, snow: 0 };
   private newyearStep = 0;
   private bladeOpen = false;
   private showUntil = 0;
   private mode: SceneMode = 'tree';
-  private layout: DisplayLayoutMode = 'auto';
-  private effective: EffectiveDisplayLayout = 'standard';
+  private viewport!: Viewport;
   private offset = 0;
   private cinema = false;
   private rotate = true;
@@ -60,17 +58,13 @@ export class WebGPUExperience implements ExperienceAPI {
   private disposed = false;
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly sound: SoundEngineAPI, options: {
-    initialScene?: SceneId; initialTheme?: ThemeId; initialQuality?: QualityLevel; adapterLabel?: string; callbacks?: ExperienceCallbacks;
+    initialScene?: SceneId; initialTheme?: ThemeId; callbacks?: ExperienceCallbacks;
   } = {}) {
     this.scene = options.initialScene ?? 'newyear';
     this.target.copy(framing[this.scene]);
     this.callbacks = options.callbacks ?? {};
-    this.adapter = options.adapterLabel || 'WebGPU · WGSL';
-    this.theme = options.initialTheme ?? 'rose-gold';
-    this.colors = createThemeColorSet(THEME_MAP[this.theme]);
-    this.targetColors = createThemeColorSet(THEME_MAP[this.theme]);
-    const desktop = innerWidth >= 768 && navigator.maxTouchPoints <= 1 && navigator.hardwareConcurrency >= 8;
-    this.quality = options.initialQuality ?? (desktop ? 'high' : 'medium');
+    this.theme = new SceneTheme(this.scene, options.initialTheme);
+    this.colors = this.theme.colors;
     this.renderer = new THREE.WebGPURenderer({
       canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: false,
     });
@@ -85,8 +79,8 @@ export class WebGPUExperience implements ExperienceAPI {
       if (backend?.isWebGPUBackend !== true) throw new Error('WEBGPU_BACKEND_UNAVAILABLE');
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.05;
-      this.nodes = new WebGPUSceneNodes(renderer, this.camera, this.colors, QUALITY_PRESETS[this.quality], this.sound, this.callbacks);
-      this.resize(true);
+      this.nodes = new WebGPUSceneNodes(renderer, this.camera, this.colors, this.quality.preset, this.sound, this.callbacks);
+      this.resize();
       this.nodes.setScene(this.scene);
       this.advance(0);
       // Let shader graph construction fail inside the caller's fallback boundary.
@@ -102,8 +96,12 @@ export class WebGPUExperience implements ExperienceAPI {
 
   private readonly tick = (now: number) => {
     if (this.disposed) return;
-    const dt = clamp((now - this.lastFrame) * .001, .001, .05);
+    const frameMs = now - this.lastFrame;
+    const dt = clamp(frameMs * .001, .001, .05);
     this.lastFrame = now;
+    if (this.viewport.density !== (window.devicePixelRatio || 1) || this.quality.sample(frameMs, document.hidden)) {
+      this.resize();
+    }
     this.advance(dt);
     this.nodes.render();
     this.frame = requestAnimationFrame(this.tick);
@@ -122,7 +120,7 @@ export class WebGPUExperience implements ExperienceAPI {
     u.shock.value = Math.max(0, u.shock.value - dt * 1.18);
     u.cinemaBars.value = damp(u.cinemaBars.value, Number(this.cinema), 4.6, dt);
     u.morph.value = damp(u.morph.value, Number(this.mode === 'nebula'), 2.8, dt);
-    lerpThemeColorSet(this.colors, this.targetColors, 1 - Math.exp(-dt * 3.8));
+    this.theme.update(dt);
     if (this.introElapsed < INTRO_SECONDS) {
       this.introElapsed = Math.min(INTRO_SECONDS, this.introElapsed + dt);
       const t = this.introElapsed / INTRO_SECONDS;
@@ -136,14 +134,7 @@ export class WebGPUExperience implements ExperienceAPI {
         this.callbacks.onIntroComplete?.();
       }
     }
-    const dual = this.effective === 'liauto-dual';
-    const nextOffset =
-      dual && this.scene === 'christmas' && this.mode === 'tree'
-        ? 0.215
-        : this.bladeOpen && innerWidth >= 768 && !dual
-          ? -Math.min(180, innerWidth * 0.125) / Math.max(1, innerWidth)
-          : 0;
-    u.wideSpan.value = damp(u.wideSpan.value, this.span(), 3.6, dt);
+    const nextOffset = this.targetOffset();
     // Keep the tree and medallions inside the usable height of the film gate.
     const aspect = this.camera.aspect;
     const zoom = lerp(Math.min(1, aspect / .69), Math.min(1, aspect / 2.39), u.cinemaBars.value);
@@ -206,39 +197,32 @@ export class WebGPUExperience implements ExperienceAPI {
     camera.updateMatrixWorld();
   }
 
+  private targetOffset() {
+    return framingOffset(this.viewport, this.bladeOpen, this.scene === 'christmas' && this.mode === 'nebula');
+  }
+
   private project() {
-    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
-    this.camera.aspect = w / h;
-    if (this.offset) this.camera.setViewOffset(w, h, w * this.offset, 0, w, h);
-    else this.camera.clearViewOffset();
-    this.camera.updateProjectionMatrix();
+    projectViewport(this.viewport, this.camera, this.offset);
     this.nodes.u.worldPerPixel.value = 2 / (this.canvas.height * this.camera.projectionMatrix.elements[5]);
   }
 
   private span() {
-    const aspect = innerWidth / Math.max(1, innerHeight);
+    const { aspect, layout, span } = this.viewport;
     if (this.scene === 'snow' || this.scene === 'meteor') return clamp(aspect / 1.63, .46, 2.65);
-    const span = this.effective === 'liauto-dual' ? 1.68 : this.effective === 'ultrawide' ? 1.42 : 1;
-    // A forced wide layout can have less horizontal room than its nominal span.
-    if (this.scene === 'newyear' && (this.effective === 'standard' || this.layout !== 'auto')) {
-      return clamp(aspect / 1.48, .52, span);
-    }
+    if (this.scene === 'newyear' && layout === 'standard') return clamp(aspect / 1.48, .52, span);
     return span;
   }
 
-  private resize(notify = false) {
-    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
-    const previous = this.effective;
-    this.effective = this.layout !== 'auto' ? this.layout : w / h >= 2.75 ? 'liauto-dual' : w / h >= 2.1 ? 'ultrawide' : 'standard';
-    document.body.dataset.layout = this.effective;
-    document.body.classList.toggle('is-ultrawide', this.effective !== 'standard');
-    document.body.classList.toggle('is-liauto-dual', this.effective === 'liauto-dual');
-    if (!this.lastFrame && this.scene !== 'christmas') this.nodes.u.wideSpan.value = this.span();
-    this.camera.fov = this.effective === 'standard' ? 45 : 41.5;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, QUALITY_PRESETS[this.quality].maxDpr));
-    this.renderer.setSize(w, h, false);
+  private resize() {
+    const previous = this.viewport?.layout;
+    this.quality.resetSampling();
+    this.viewport = measureViewport(this.canvas, this.quality);
+    this.nodes.setOpticsQuality(this.quality.optics);
+    applyViewport(this.viewport, this.camera, this.renderer);
+    this.offset = this.targetOffset();
+    this.nodes.u.wideSpan.value = this.span();
     this.project();
-    if (notify || previous !== this.effective) this.callbacks.onDisplayLayoutChange?.(this.layout, this.effective);
+    if (previous && previous !== this.viewport.layout) this.callbacks.onDisplayLayoutChange?.(this.viewport.layout);
   }
 
   private intersect(point: THREE.Vector2) {
@@ -256,7 +240,7 @@ export class WebGPUExperience implements ExperienceAPI {
   private bindEvents() {
     const { canvas, pointers, target } = this;
     const { signal } = this.events;
-    window.addEventListener('resize', () => this.resize(), { signal });
+    observeViewport(canvas, () => this.resize(), signal);
     canvas.addEventListener('pointerdown', e => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId);
@@ -303,6 +287,8 @@ export class WebGPUExperience implements ExperienceAPI {
 
   setScene(scene: SceneId): void {
     if (scene === this.scene) return;
+    this.quality.resetSampling();
+    this.theme.setScene(scene);
     if (!this.nodes) {
       this.scene = scene;
       this.target.copy(framing[scene]);
@@ -333,20 +319,11 @@ export class WebGPUExperience implements ExperienceAPI {
   }
   getScene(): SceneId { return this.scene; }
   setTheme(id: ThemeId) {
-    this.theme = id;
-    this.targetColors = createThemeColorSet(THEME_MAP[id]);
+    this.theme.select(id);
     this.nodes.u.shock.value = Math.max(this.nodes.u.shock.value, .42);
     this.sound.playThemeChime();
   }
-  getTheme() { return this.theme; }
-  setQuality(level: QualityLevel) {
-    if (level === this.quality) return;
-    this.finishShow();
-    this.quality = level;
-    this.nodes.rebuild(QUALITY_PRESETS[level]);
-    this.resize();
-  }
-  getQuality() { return this.quality; }
+  getTheme() { return this.theme.id; }
   setMode(mode: SceneMode) {
     if (this.scene !== 'christmas' || this.mode === mode) return;
     this.mode = mode;
@@ -402,13 +379,7 @@ export class WebGPUExperience implements ExperienceAPI {
     document.body.classList.toggle('cinema-mode', enabled);
   }
   isCinemaMode() { return this.cinema; }
-  setDisplayLayout(mode: DisplayLayoutMode) { this.layout = mode; this.resize(true); }
-  getDisplayLayout() { return this.layout; }
-  getEffectiveDisplayLayout() { return this.effective; }
-  cycleDisplayLayout() {
-    this.setDisplayLayout(layouts[(layouts.indexOf(this.layout) + 1) % layouts.length]);
-    return this.layout;
-  }
+  getEffectiveDisplayLayout() { return this.viewport.layout; }
 
   replayIntro() {
     if (this.scene === 'newyear') {
@@ -473,18 +444,13 @@ export class WebGPUExperience implements ExperienceAPI {
     this.nodes.setPhotos(photos);
     this.callbacks.onPhotoCountChange?.(photos.length);
   }
-  focusNearestPhoto() {
-    if (this.scene !== 'christmas') return false;
-    this.setMode('nebula');
-    return this.nodes.gallery.focusNearestToCamera(this.camera);
-  }
   unfocusPhoto() {
     if (!this.isPhotoFocused()) return;
     this.nodes.gallery.unfocus();
     this.sound.playPhotoFlip(false);
   }
   isPhotoFocused() { return this.nodes.gallery.getFocusedPhoto() !== null; }
-  scatterSparkAtNdc(x: number, y: number) {
+  private scatterSparkAtNdc(x: number, y: number) {
     if (this.scene === 'newyear') {
       this.ray.setFromCamera(new THREE.Vector2(x, y), this.camera);
       this.plane.set(this.normal.set(0, 0, 1), 13.5);
@@ -517,20 +483,11 @@ export class WebGPUExperience implements ExperienceAPI {
     this.nodes.u.shock.value = Math.max(this.nodes.u.shock.value, .32);
     this.sound.playSparkChime((y + 1) * .5);
   }
-  applyGestureState(state: GestureState, dt: number) {
-    if (!state.active) return;
-    this.target.theta -= state.deltaX * 5.2;
-    this.target.phi = clamp(this.target.phi - state.deltaY * 3.4, .58, 2.02);
-    if (state.scale > .04) {
-      this.target.radius = damp(this.target.radius, clamp(31.5 - state.scale * 55, 11.5, 30), 2.5, dt);
-    }
-  }
   captureScreenshot() {
     this.nodes.render();
     return this.canvas.toDataURL('image/png');
   }
   getRendererBackend() { return 'webgpu' as const; }
-  getRendererAdapterLabel() { return this.adapter; }
   dispose() {
     if (this.disposed) return;
     this.disposed = true;

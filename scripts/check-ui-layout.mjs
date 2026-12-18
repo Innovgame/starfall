@@ -149,8 +149,12 @@ async function runViewport(cdp, url, width, height, label) {
       },
       overflowEls,
       top: rect('#hud-top'),
-      brand: rect('#brand-mark'),
-      switcher: rect('#scene-switcher'),
+      trigger: rect('#btn-scenes'),
+      list: rect('#scene-switcher'),
+      shortcuts: rect('#community-actions'),
+      communityButtons: document.querySelectorAll('#community-actions button:not([hidden])').length,
+      separator: rect('#community-actions > span'),
+      labelFits: document.getElementById('scene-name').scrollWidth <= document.getElementById('scene-name').clientWidth,
       tools: rect('#top-tools'),
       themeWing: rect('#theme-wing'),
       stageWing: rect('#stage-wing'),
@@ -164,12 +168,28 @@ async function runViewport(cdp, url, width, height, label) {
 
   const mobile = width < 768;
   assert(report.top, `[${label}] #hud-top missing`);
-  assert(report.top.h <= (mobile ? 96 : 44), `[${label}] #hud-top too tall: ${report.top.h}px`);
-  assert(report.brand.right <= report.tools.x, `[${label}] #brand-mark overlaps #top-tools`);
+  assert(report.top.h <= (mobile ? 40 : 44), `[${label}] #hud-top too tall: ${report.top.h}px`);
+  assert(!report.list && report.labelFits, `[${label}] Scene list visible or label clipped on entry`);
+  assert.equal(Boolean(report.shortcuts), report.communityButtons > 0, `[${label}] Empty community group`);
+  assert.equal(Boolean(report.separator), report.communityButtons === 2, `[${label}] Stray community separator`);
+  assert(report.trigger.x === report.top.x && report.trigger.right <= (report.shortcuts ?? report.tools).x &&
+    (!report.shortcuts || report.shortcuts.right <= report.tools.x), `[${label}] Top controls overlap or scene picker is not on the left`);
+
+  const picker = await cdp.evalJs(`(() => {
+    const trigger = document.getElementById('btn-scenes');
+    const list = document.getElementById('scene-switcher');
+    trigger.click();
+    const current = list.querySelector('[aria-current="true"]');
+    const rows = [...list.querySelectorAll('button')].map(btn => btn.getBoundingClientRect());
+    const vertical = rows.length > 1 && rows.every((r, i) => r.height > 0 && (!i || r.top >= rows[i - 1].bottom));
+    const open = !list.hidden && trigger.getAttribute('aria-expanded') === 'true' &&
+      list.getBoundingClientRect().left === trigger.getBoundingClientRect().left && document.activeElement === current;
+    current.click();
+    return { open, vertical, closed: list.hidden && document.activeElement === trigger };
+  })()`);
+  assert(picker.open && picker.vertical && picker.closed, `[${label}] Scene picker failed: ${JSON.stringify(picker)}`);
 
   if (!mobile) {
-    assert(report.brand.right <= report.switcher.x, `[${label}] #brand-mark overlaps #scene-switcher`);
-    assert(report.switcher.right <= report.tools.x, `[${label}] #scene-switcher overlaps #top-tools`);
     assert(report.themeWing && report.stageWing, `[${label}] Bottom wings missing`);
     assert.equal(report.themeWing.h, 48, `[${label}] Left wing height != 48px (${report.themeWing.h})`);
     assert.equal(report.stageWing.h, 48, `[${label}] Right wing height != 48px (${report.stageWing.h})`);
@@ -182,6 +202,7 @@ async function runViewport(cdp, url, width, height, label) {
 
     // Test Studio Blade open & Escape restore + Audio & Tools mutual exclusion
     const bladeCheck = await cdp.evalJs(`(() => {
+      const rendererHidden = !/WebGPU|WebGL/i.test(document.body.innerText);
       document.getElementById('btn-studio').click();
       const blade = document.getElementById('studio-blade');
       const r = blade.getBoundingClientRect();
@@ -190,6 +211,8 @@ async function runViewport(cdp, url, width, height, label) {
       document.getElementById('btn-audio').click();
       const audioOpen = !document.getElementById('audio-panel').hidden && blade.hidden;
       document.getElementById('btn-more').click();
+      const renderer = document.querySelector('#tools-panel #renderer-mode');
+      const rendererInfo = renderer?.offsetWidth > 0 && renderer.textContent === 'WebGL2 HDR' && !renderer.closest('button');
       const toolsOpen = !document.getElementById('tools-panel').hidden && document.getElementById('audio-panel').hidden;
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       const allClosed = document.getElementById('tools-panel').hidden && document.activeElement?.id === 'btn-more';
@@ -198,12 +221,14 @@ async function runViewport(cdp, url, width, height, label) {
         bladeClearBottom: r.bottom <= botR.top + 1,
         audioOpen,
         toolsOpen,
+        rendererHidden, rendererInfo,
         allClosed,
       };
     })()`);
     assert(bladeCheck.bladeClearTop, `[${label}] Studio blade overlaps top bar`);
     assert(bladeCheck.bladeClearBottom, `[${label}] Studio blade overlaps bottom wings`);
     assert(bladeCheck.audioOpen, `[${label}] Audio popover did not mutually exclude blade`);
+    assert(bladeCheck.rendererHidden && bladeCheck.rendererInfo, `[${label}] Renderer must appear only as read-only info in More`);
     assert(bladeCheck.toolsOpen, `[${label}] Tools popover did not mutually exclude audio`);
     assert(bladeCheck.allClosed, `[${label}] Escape did not close popover & restore focus`);
 
@@ -221,7 +246,6 @@ async function runViewport(cdp, url, width, height, label) {
     console.log(`PASS [${label}] top=${report.top.h}px wings=${report.themeWing.h}px corridor=${corridor}px mode=${modeChanged.before}->${modeChanged.after}`);
   } else {
     assert(report.mobileDock && report.mobileDock.h === 52, `[${label}] #mobile-dock missing or height != 52px`);
-    assert(report.switcher.y >= report.brand.bottom, `[${label}] Mobile row 2 overlaps row 1`);
 
     const mobCheck = await cdp.evalJs(`(() => {
       const topBefore = document.getElementById('hud-top').getBoundingClientRect();
@@ -248,18 +272,45 @@ async function runViewport(cdp, url, width, height, label) {
 
 const server = await preview({ preview: { port: 0, host: '127.0.0.1' } });
 const address = server.httpServer.address();
-const baseUrl = `http://127.0.0.1:${address.port}/?renderer=webgl2`;
+const baseUrl = `http://127.0.0.1:${address.port}/`;
 const cdp = await launchChrome();
 
 try {
   await cdp.send('Page.enable');
+  // Exercise automatic fallback without making the product expose a renderer override.
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `Object.defineProperty(navigator, 'gpu', { value: undefined })`,
+  });
   await runViewport(cdp, baseUrl, 1440, 900, '1440x900 desktop');
+  // Follow recommendations until a palette is explicitly selected, even if it's already active.
+  const themes = await cdp.evalJs(`(() => {
+    const current = () => document.querySelector('#theme-beads [aria-checked="true"]').dataset.themeId;
+    const scene = id => {
+      document.getElementById('btn-scenes').click();
+      const item = document.querySelector('[data-scene="' + id + '"]');
+      item.click();
+      if (!document.getElementById('scene-switcher').hidden || item.getAttribute('aria-current') !== 'true' ||
+          item.textContent !== document.getElementById('scene-name').textContent) throw Error('Failed to select ' + id);
+    };
+    scene('snow');
+    const recommended = current();
+    document.querySelector('#theme-beads [aria-checked="true"]').click();
+    scene('meteor');
+    const pinned = current();
+    document.querySelector('[data-theme-id="imperial-emerald"]').click();
+    scene('newyear');
+    return [recommended, pinned, current()];
+  })()`);
+  assert.deepEqual(themes, ['arctic-aurora', 'arctic-aurora', 'imperial-emerald']);
+  console.log('PASS scene recommendations and explicit theme selection');
+
   await runViewport(cdp, baseUrl, 1280, 720, '1280x720 compact');
   await runViewport(cdp, baseUrl, 390, 844, '390x844 mobile');
+  await runViewport(cdp, baseUrl, 320, 568, '320x568 small phone');
 
   // Verify Li Auto 32:9 dual-screen layout (aspect >= 2.75)
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 2560, height: 800, deviceScaleFactor: 1, mobile: false });
-  await cdp.send('Page.navigate', { url: `${baseUrl}&case=liauto` });
+  await cdp.send('Page.navigate', { url: `${baseUrl}?case=liauto` });
   await waitFor(() => cdp.evalJs(`Boolean(document.querySelector('#app.live'))`), 20000);
   const liauto = await cdp.evalJs(`(() => {
     const isDual = document.body.classList.contains('is-liauto-dual');
@@ -269,20 +320,40 @@ try {
   assert(liauto.isDual && liauto.left > 1280 && liauto.right <= 2560 && liauto.w > 200, `Li Auto blade geometry invalid: ${JSON.stringify(liauto)}`);
   console.log(`PASS [2560x800 Li Auto 32:9] dual=true right-half blade x=${liauto.left}..${liauto.right}`);
 
+  // Change the actual viewport and density without reloading the experience.
+  await cdp.evalJs(`document.getElementById('btn-liauto-collapse').click()`);
+  for (const [width, height, deviceScaleFactor, layout] of [
+    [1680, 720, 1, 'ultrawide'], [900, 310, 1, 'ultrawide'],
+    [390, 844, 1, 'standard'], [390, 844, 1.25, 'standard'],
+    [844, 390, 1.25, 'ultrawide'], [1440, 900, 1, 'standard'], [2560, 800, 1, 'liauto-dual'],
+  ]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile: false });
+    await waitFor(() => cdp.evalJs(`(() => {
+      const canvas = document.getElementById('scene');
+      const wing = document.getElementById('liauto-wing');
+      return document.body.dataset.layout === '${layout}' &&
+        Boolean(wing.offsetWidth) === ${layout === 'liauto-dual'} &&
+        canvas.width === ${Math.floor(width * deviceScaleFactor)} && canvas.height === ${Math.floor(height * deviceScaleFactor)};
+    })()`));
+  }
+  console.log('PASS viewport changes, rotation, density and passenger panel recovery');
+
   // Verify shared link opens BlessingFinale invitation with audio-unlock CTA (fresh query forces full boot)
   const payload = Buffer.from(
     JSON.stringify({ t: 'rose-gold', g: 'Happy New Year', o: 'TO: Friend', l: ['Starlight wishes'], s: 'Tester', f: '2027' })
   ).toString('base64url');
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
-  await cdp.send('Page.navigate', { url: `${baseUrl}&shared=1#share=${payload}` });
+  await cdp.send('Page.navigate', { url: `${baseUrl}?shared=1#share=${payload}` });
   await waitFor(() => cdp.evalJs(`Boolean(document.querySelector('#app.live'))`), 20000);
   const sharedOk = await cdp.evalJs(`(() => {
     const ov = document.getElementById('blessing-finale-overlay');
     const audioBtn = document.getElementById('btn-finale-enter-audio');
     const to = document.getElementById('finale-to')?.textContent;
-    return { visible: !ov.classList.contains('hidden'), audioCta: !audioBtn.hidden, to };
+    const theme = document.querySelector('#theme-beads [aria-checked="true"]').dataset.themeId;
+    return { visible: !ov.classList.contains('hidden'), audioCta: !audioBtn.hidden, to, theme };
   })()`);
   assert(sharedOk.visible && sharedOk.audioCta && sharedOk.to === 'TO: Friend', `Shared link check failed: ${JSON.stringify(sharedOk)}`);
+  assert.equal(sharedOk.theme, 'rose-gold', 'Scene recommendation replaced shared theme');
   console.log('PASS [shared #share= link] BlessingFinale invitation + audio CTA verified');
 } finally {
   await cdp.close();

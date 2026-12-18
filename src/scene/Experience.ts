@@ -1,18 +1,11 @@
+import { applyViewport, framingOffset, measureViewport, observeViewport, projectViewport, type Viewport } from './Viewport';
 import * as THREE from 'three';
-import {
-  createThemeColorSet,
-  lerpThemeColorSet,
-  QUALITY_PRESETS,
-  THEME_MAP,
-} from '../config/themes';
+import { AdaptiveQuality } from './AdaptiveQuality';
+import { SceneTheme } from './SceneTheme';
 import type { ExperienceAPI, ExperienceCallbacks, SoundEngineAPI } from '../contracts';
 import type {
   BlessingConfig,
-  DisplayLayoutMode,
-  EffectiveDisplayLayout,
-  GestureState,
   PhotoItem,
-  QualityLevel,
   RendererBackendKind,
   SceneId,
   SceneMode,
@@ -67,10 +60,9 @@ export class Experience implements ExperienceAPI {
 
   // Theme, scene & quality state
   private activeScene: SceneId = 'newyear';
-  private themeId: ThemeId = 'solar-crimson';
-  private quality: QualityLevel;
+  private readonly theme: SceneTheme;
+  private readonly quality = new AdaptiveQuality();
   private readonly currentColors: ThemeColorSet;
-  private readonly targetColors: ThemeColorSet;
 
   // Mode, intro & cinema state
   private mode: SceneMode = 'tree';
@@ -78,12 +70,10 @@ export class Experience implements ExperienceAPI {
   private morphTarget = 0;
   private autoRotate = true;
   private cinemaMode = false;
-  private displayLayoutMode: DisplayLayoutMode = 'auto';
-  private effectiveLayout: EffectiveDisplayLayout = 'standard';
+  private viewport: Viewport;
   private viewOffsetRatio = 0; // smooth 0 -> 0.22 for Li Auto dual-screen left-screen alignment
   private bladeOpen = false;
   private modeSteps = { newyear: 0, snow: 0, meteor: 0 };
-  private wideSpanValue = 1;
 
   private introElapsed = 0;
   private introProgress = 0;
@@ -140,7 +130,6 @@ export class Experience implements ExperienceAPI {
     options: {
       initialScene?: SceneId;
       initialTheme?: ThemeId;
-      initialQuality?: QualityLevel;
       callbacks?: ExperienceCallbacks;
     } = {}
   ) {
@@ -148,18 +137,8 @@ export class Experience implements ExperienceAPI {
     this.sound = sound;
     this.callbacks = options.callbacks ?? {};
     this.activeScene = options.initialScene ?? 'newyear';
-    const defaultThemeByScene: Record<SceneId, ThemeId> = {
-      newyear: 'solar-crimson',
-      christmas: 'rose-gold',
-      snow: 'arctic-aurora',
-      meteor: 'obsidian-violet',
-    };
-    this.themeId = options.initialTheme ?? defaultThemeByScene[this.activeScene];
-    this.quality = options.initialQuality ?? this.detectDefaultQuality();
-
-    const initialPalette = THEME_MAP[this.themeId];
-    this.currentColors = createThemeColorSet(initialPalette);
-    this.targetColors = createThemeColorSet(initialPalette);
+    this.theme = new SceneTheme(this.activeScene, options.initialTheme);
+    this.currentColors = this.theme.colors;
 
     // Initialize WebGL2 renderer
     const context = canvas.getContext('webgl2', {
@@ -173,7 +152,7 @@ export class Experience implements ExperienceAPI {
       throw new Error('WEBGL2_UNSUPPORTED');
     }
 
-    const preset = QUALITY_PRESETS[this.quality];
+    const preset = this.quality.preset;
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       context,
@@ -181,20 +160,14 @@ export class Experience implements ExperienceAPI {
       alpha: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.maxDpr));
-    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.viewport = measureViewport(canvas, this.quality);
+    this.camera = new THREE.PerspectiveCamera(45, this.viewport.aspect, 0.1, 260);
+    this.fitViewport();
     this.renderer.autoClear = true;
     this.renderer.setClearColor(0x020206, 1);
     this.renderer.toneMapping = THREE.NoToneMapping; // Handled in CinematicPostProcessing HDR pass
 
     this.scene = new THREE.Scene();
-
-    this.camera = new THREE.PerspectiveCamera(
-      45,
-      Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight),
-      0.1,
-      260
-    );
 
     const drawSize = new THREE.Vector2();
     this.renderer.getDrawingBufferSize(drawSize);
@@ -246,23 +219,15 @@ export class Experience implements ExperienceAPI {
       this.snowStage.group
     );
 
-    this.updateDisplayLayout(true);
     this.updateCameraTransform(0, 1);
     this.bindEvents();
     this.startLoop();
   }
 
-  private detectDefaultQuality(): QualityLevel {
-    const mobile = window.innerWidth < 768 || navigator.maxTouchPoints > 1;
-    if (mobile) return 'medium';
-    const cores = navigator.hardwareConcurrency ?? 4;
-    return cores >= 8 ? 'high' : 'medium';
-  }
-
   private bindEvents(): void {
     const { signal } = this.abortController;
 
-    window.addEventListener('resize', () => this.handleResize(), { signal });
+    observeViewport(this.canvas, () => this.handleResize(), signal);
 
     this.canvas.addEventListener(
       'pointerdown',
@@ -370,7 +335,7 @@ export class Experience implements ExperienceAPI {
       'webglcontextlost',
       (e) => {
         e.preventDefault();
-        this.callbacks.onStatus?.('WebGL 渲染上下文暂停，正在恢复…');
+        this.callbacks.onStatus?.('画面暂停，正在恢复…');
       },
       { signal }
     );
@@ -413,22 +378,27 @@ export class Experience implements ExperienceAPI {
     this.scatterSparkAtNdc(ndcX, ndcY);
   }
 
+  private fitViewport(): void {
+    applyViewport(this.viewport, this.camera, this.renderer);
+    this.viewOffsetRatio = this.targetOffset();
+    projectViewport(this.viewport, this.camera, this.viewOffsetRatio);
+  }
+
+  private targetOffset(): number {
+    return framingOffset(this.viewport, this.bladeOpen, this.activeScene === 'christmas' && this.mode === 'nebula');
+  }
+
   private handleResize(): void {
     if (this.disposed) return;
-    const width = Math.max(1, window.innerWidth);
-    const height = Math.max(1, window.innerHeight);
-    const preset = QUALITY_PRESETS[this.quality];
-
-    this.camera.aspect = width / height;
-    this.updateDisplayLayout(false);
-    this.applyCameraProjection(width, height);
-
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.maxDpr));
-    this.renderer.setSize(width, height, false);
+    const previous = this.viewport.layout;
+    this.quality.resetSampling();
+    this.viewport = measureViewport(this.canvas, this.quality);
+    this.fitViewport();
+    if (previous !== this.viewport.layout) this.callbacks.onDisplayLayoutChange?.(this.viewport.layout);
 
     const drawSize = new THREE.Vector2();
     this.renderer.getDrawingBufferSize(drawSize);
-    this.post.resize(drawSize.x, drawSize.y, preset);
+    this.post.resize(drawSize.x, drawSize.y, this.quality.optics);
   }
 
   private startLoop(): void {
@@ -436,8 +406,12 @@ export class Experience implements ExperienceAPI {
     const tick = (nowMs: number) => {
       if (this.disposed) return;
       this.rafId = requestAnimationFrame(tick);
-      const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) * 0.001));
+      const frameMs = nowMs - this.lastFrameMs;
+      const dt = Math.min(0.05, Math.max(0.001, frameMs * 0.001));
       this.lastFrameMs = nowMs;
+      if (this.viewport.density !== (window.devicePixelRatio || 1) || this.quality.sample(frameMs, document.hidden)) {
+        this.handleResize();
+      }
       this.stepAndRender(dt);
     };
     this.rafId = requestAnimationFrame(tick);
@@ -447,7 +421,7 @@ export class Experience implements ExperienceAPI {
     this.elapsedTime += dt;
 
     // 1. Smooth theme color cross-fade
-    lerpThemeColorSet(this.currentColors, this.targetColors, 1 - Math.exp(-dt * 3.8));
+    this.theme.update(dt);
 
     // 2. Smooth morph interpolation (Tree <-> Spiral Nebula)
     this.morphValue = THREE.MathUtils.damp(this.morphValue, this.morphTarget, 2.8, dt);
@@ -479,26 +453,12 @@ export class Experience implements ExperienceAPI {
     // 4. Audio reactive FFT analysis
     const audio = this.sound.getReactiveData();
 
-    // 4.5 Smooth panoramic, Li Auto dual-screen & left-blade frustum offset interpolation
-    const desktopWidth = Math.max(1, window.innerWidth);
-    const targetOffset =
-      this.effectiveLayout === 'liauto-dual' &&
-      (this.activeScene !== 'christmas' || this.mode === 'tree')
-        ? 0.215
-        : this.bladeOpen && desktopWidth >= 768 && this.effectiveLayout !== 'liauto-dual'
-          ? -Math.min(180, desktopWidth * 0.125) / desktopWidth
-          : 0;
-    const targetWideSpan =
-      this.effectiveLayout === 'liauto-dual'
-        ? 1.68
-        : this.effectiveLayout === 'ultrawide'
-          ? 1.42
-          : 1.0;
-    const prevOffset = this.viewOffsetRatio;
-    this.viewOffsetRatio = THREE.MathUtils.damp(this.viewOffsetRatio, targetOffset, 4.2, dt);
-    this.wideSpanValue = THREE.MathUtils.damp(this.wideSpanValue, targetWideSpan, 3.6, dt);
-    if (Math.abs(this.viewOffsetRatio - prevOffset) > 0.0001) {
-      this.applyCameraProjection(Math.max(1, window.innerWidth), Math.max(1, window.innerHeight));
+    // Smooth panel and gallery transitions within the current viewport.
+    const targetOffset = this.targetOffset();
+    if (this.viewOffsetRatio !== targetOffset) {
+      this.viewOffsetRatio = THREE.MathUtils.damp(this.viewOffsetRatio, targetOffset, 4.2, dt);
+      if (Math.abs(this.viewOffsetRatio - targetOffset) < 0.0001) this.viewOffsetRatio = targetOffset;
+      projectViewport(this.viewport, this.camera, this.viewOffsetRatio);
     }
 
     // 5. Camera choreography & damping
@@ -534,7 +494,7 @@ export class Experience implements ExperienceAPI {
         dt,
         colors: this.currentColors,
         audio,
-        wideSpan: this.wideSpanValue,
+        wideSpan: this.viewport.span,
         camera: this.camera,
       });
       if (stageResult.flashIntensity > 0) {
@@ -559,7 +519,7 @@ export class Experience implements ExperienceAPI {
         colors: this.currentColors,
         audio,
         shockwave: this.shockwave,
-        wideSpan: this.wideSpanValue,
+        wideSpan: this.viewport.span,
       });
 
       this.treeParticles.update({
@@ -631,7 +591,8 @@ export class Experience implements ExperienceAPI {
 
     this.post.render({
       time: this.elapsedTime,
-      flareTint: this.currentColors.flareTint,
+      colors: this.currentColors,
+      gallery: this.christmasGroup.visible ? this.morphValue : 0,
       starScreenPos: this.starScreenUv,
       starVisibility: starVis,
       shockwave: this.shockwave,
@@ -769,6 +730,8 @@ export class Experience implements ExperienceAPI {
     if (this.activeScene === scene) return;
 
     this.activeScene = scene;
+    this.quality.resetSampling();
+    this.theme.setScene(scene);
     this.christmasGroup.visible = scene === 'christmas';
     this.newYearStage.group.visible = scene === 'newyear';
     this.meteorStage.group.visible = scene === 'meteor';
@@ -800,52 +763,13 @@ export class Experience implements ExperienceAPI {
   }
 
   public setTheme(id: ThemeId): void {
-    const palette = THEME_MAP[id];
-    if (!palette) return;
-    this.themeId = id;
-    const nextColors = createThemeColorSet(palette);
-    this.targetColors.primary.copy(nextColors.primary);
-    this.targetColors.secondary.copy(nextColors.secondary);
-    this.targetColors.accent.copy(nextColors.accent);
-    this.targetColors.star.copy(nextColors.star);
-    this.targetColors.ribbonA.copy(nextColors.ribbonA);
-    this.targetColors.ribbonB.copy(nextColors.ribbonB);
-    this.targetColors.auroraA.copy(nextColors.auroraA);
-    this.targetColors.auroraB.copy(nextColors.auroraB);
-    this.targetColors.skyTop.copy(nextColors.skyTop);
-    this.targetColors.skyBottom.copy(nextColors.skyBottom);
-    this.targetColors.flareTint.copy(nextColors.flareTint);
-    this.targetColors.galaxyBase.copy(nextColors.galaxyBase);
+    this.theme.select(id);
     this.shockwave = Math.max(this.shockwave, 0.42);
     this.sound.playThemeChime();
   }
 
   public getTheme(): ThemeId {
-    return this.themeId;
-  }
-
-  public setQuality(level: QualityLevel): void {
-    if (this.quality === level) return;
-    this.quality = level;
-    const preset = QUALITY_PRESETS[level];
-
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.maxDpr));
-    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
-
-    const drawSize = new THREE.Vector2();
-    this.renderer.getDrawingBufferSize(drawSize);
-    this.post.resize(drawSize.x, drawSize.y, preset);
-    this.environment.rebuild(preset);
-    this.treeParticles.rebuild(preset);
-    this.ribbonAndOrnaments.rebuild(preset);
-    this.fireworks.rebuild(preset);
-    this.newYearStage.rebuild(preset);
-    this.meteorStage.rebuild(preset);
-    this.snowStage.rebuild(preset);
-  }
-
-  public getQuality(): QualityLevel {
-    return this.quality;
+    return this.theme.id;
   }
 
   public setMode(mode: SceneMode): void {
@@ -935,69 +859,8 @@ export class Experience implements ExperienceAPI {
     return this.cinemaMode;
   }
 
-  public setDisplayLayout(mode: DisplayLayoutMode): void {
-    this.displayLayoutMode = mode;
-    this.updateDisplayLayout(true);
-  }
-
-  public getDisplayLayout(): DisplayLayoutMode {
-    return this.displayLayoutMode;
-  }
-
-  public getEffectiveDisplayLayout(): EffectiveDisplayLayout {
-    return this.effectiveLayout;
-  }
-
-  public cycleDisplayLayout(): DisplayLayoutMode {
-    const order: DisplayLayoutMode[] = ['auto', 'ultrawide', 'liauto-dual', 'standard'];
-    const idx = order.indexOf(this.displayLayoutMode);
-    const next = order[(idx + 1) % order.length];
-    this.setDisplayLayout(next);
-    return next;
-  }
-
-  private resolveEffectiveLayout(): EffectiveDisplayLayout {
-    if (this.displayLayoutMode !== 'auto') {
-      return this.displayLayoutMode;
-    }
-    const aspect = Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight);
-    if (aspect >= 2.75) return 'liauto-dual';
-    if (aspect >= 2.1) return 'ultrawide';
-    return 'standard';
-  }
-
-  private updateDisplayLayout(notify: boolean): void {
-    const nextEffective = this.resolveEffectiveLayout();
-    const changed = nextEffective !== this.effectiveLayout;
-    this.effectiveLayout = nextEffective;
-
-    document.body.dataset.layout = nextEffective;
-    document.body.classList.toggle('is-ultrawide', nextEffective !== 'standard');
-    document.body.classList.toggle('is-liauto-dual', nextEffective === 'liauto-dual');
-
-    // Optimal FOV for ultrawide displays avoids peripheral edge distortion
-    const desiredFov = nextEffective === 'standard' ? 45 : 41.5;
-    if (this.camera.fov !== desiredFov) {
-      this.camera.fov = desiredFov;
-    }
-    this.applyCameraProjection(Math.max(1, window.innerWidth), Math.max(1, window.innerHeight));
-
-    if (notify || changed) {
-      this.callbacks.onDisplayLayoutChange?.(this.displayLayoutMode, this.effectiveLayout);
-    }
-  }
-
-  private applyCameraProjection(width: number, height: number): void {
-    const w = Math.max(1, width);
-    const h = Math.max(1, height);
-    this.camera.aspect = w / h;
-    if (Math.abs(this.viewOffsetRatio) > 0.0005) {
-      // Shift view frustum right so the Christmas tree centers cleanly in the left half-screen (avoiding Li Auto center bezel!)
-      this.camera.setViewOffset(w, h, w * this.viewOffsetRatio, 0, w, h);
-    } else {
-      this.camera.clearViewOffset();
-    }
-    this.camera.updateProjectionMatrix();
+  public getEffectiveDisplayLayout() {
+    return this.viewport.layout;
   }
 
   public replayIntro(): void {
@@ -1076,13 +939,6 @@ export class Experience implements ExperienceAPI {
     this.callbacks.onPhotoCountChange?.(photos.length);
   }
 
-  public focusNearestPhoto(): boolean {
-    if (this.mode !== 'nebula') {
-      this.setMode('nebula');
-    }
-    return this.photoGallery.focusNearestToCamera(this.camera);
-  }
-
   public unfocusPhoto(): void {
     if (this.photoGallery.getFocusedPhoto()) {
       this.photoGallery.unfocus();
@@ -1094,7 +950,7 @@ export class Experience implements ExperienceAPI {
     return this.photoGallery.getFocusedPhoto() !== null;
   }
 
-  public scatterSparkAtNdc(ndcX: number, ndcY: number): void {
+  private scatterSparkAtNdc(ndcX: number, ndcY: number): void {
     this.scratchVec2.set(ndcX, ndcY);
     this.raycaster.setFromCamera(this.scratchVec2, this.camera);
     this.camera.getWorldDirection(this.clickNormal);
@@ -1126,26 +982,6 @@ export class Experience implements ExperienceAPI {
     }
   }
 
-  public applyGestureState(state: GestureState, dt: number): void {
-    if (!state.active) return;
-
-    // Smooth displacement-driven orbit
-    if (Math.abs(state.deltaX) > 0.0005 || Math.abs(state.deltaY) > 0.0005) {
-      this.targetAzimuth -= state.deltaX * 5.2;
-      this.targetPolar = THREE.MathUtils.clamp(
-        this.targetPolar - state.deltaY * 3.4,
-        0.58,
-        2.02
-      );
-    }
-
-    // Distance-based smooth zoom from palm scale
-    if (state.scale > 0.04) {
-      const desiredRadius = THREE.MathUtils.clamp(31.5 - state.scale * 55, 11.5, 30);
-      this.targetRadius = THREE.MathUtils.damp(this.targetRadius, desiredRadius, 2.5, dt);
-    }
-  }
-
   public captureScreenshot(): string {
     // Render one synchronous frame so the canvas drawing buffer is guaranteed fresh
     this.renderer.setRenderTarget(this.post.getRenderTarget());
@@ -1153,7 +989,8 @@ export class Experience implements ExperienceAPI {
     this.renderer.render(this.scene, this.camera);
     this.post.render({
       time: this.elapsedTime,
-      flareTint: this.currentColors.flareTint,
+      colors: this.currentColors,
+      gallery: this.christmasGroup.visible ? this.morphValue : 0,
       starScreenPos: this.starScreenUv,
       starVisibility:
         THREE.MathUtils.smoothstep(this.introProgress, 0.78, 0.92) * (1 - this.morphValue),
@@ -1168,10 +1005,6 @@ export class Experience implements ExperienceAPI {
 
   public getRendererBackend(): RendererBackendKind {
     return 'webgl2';
-  }
-
-  public getRendererAdapterLabel(): string {
-    return 'WebGL2 · HDR';
   }
 
   public dispose(): void {

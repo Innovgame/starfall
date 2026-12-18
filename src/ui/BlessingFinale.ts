@@ -54,6 +54,7 @@ export class BlessingFinale {
   }
 
   public show(blessing: BlessingConfig, autoHideMs?: number, options?: BlessingFinaleOptions): void {
+    if (this.overlayEl?.closest('.hud-hidden')) return;
     if (!this.overlayEl || !this.toEl || !this.linesEl || !this.senderEl) return;
 
     this.clearTimer();

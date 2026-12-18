@@ -301,7 +301,7 @@ export class ShareService {
 
     ctx.fillStyle = 'rgba(220, 212, 198, 0.5)';
     ctx.font = '400 18px "Inter", "Noto Serif SC", sans-serif';
-    ctx.fillText('Starfall · 星落剧场 WebGPU / WebGL2 粒子剧场', 92, footerTop + 154);
+    ctx.fillText('Starfall · 星落剧场', 92, footerTop + 154);
 
     // Render QR onto offscreen canvas
     const qrCanvas = document.createElement('canvas');

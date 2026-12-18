@@ -6,6 +6,7 @@ import {
 } from 'three/tsl';
 import { anamorphic } from 'three/addons/tsl/display/AnamorphicNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { THEME_GRADE } from '../../config/themes';
 import type { QualityPreset } from '../../types';
 
 type Expr = ShaderNodeObject<THREE.Node>;
@@ -19,6 +20,9 @@ export interface CinemaOpticsUniforms {
   transition: UniformNode<number>;
   star: UniformNode<THREE.Color>;
   flareTint: UniformNode<THREE.Color>;
+  gradeShadows: UniformNode<THREE.Color>;
+  gradeLights: UniformNode<THREE.Color>;
+  morph: UniformNode<number>;
 }
 
 const gaussian = (x: Expr) => exp(x.mul(x).negate());
@@ -117,7 +121,12 @@ export function createCinemaOptics(
   const power = u.flash.mul(0.18).add(u.beat.mul(0.042)).add(1);
   hdr = hdr.mul(power);
 
+  // Same HDR grade as WebGL. Keep bright cores and gallery photos in their original colors.
   const luma = luminance(hdr);
+  const { strength, midtones, highlights } = THEME_GRADE;
+  const tone = mix(u.gradeShadows, u.gradeLights, smoothstep(0, midtones, luma));
+  const weight = smoothstep(midtones, highlights, luma).oneMinus().mul(u.morph.oneMinus()).mul(strength);
+  hdr = mix(hdr, tone.mul(luma), weight);
 
   // Jewel vibrance lift in midtones/highlights so crimson, gold, aurora emerald & violet stay rich
   const vibranceEnv = smoothstep(0.02, 0.22, luma).mul(smoothstep(0.85, 2.8, luma).oneMinus());

@@ -6,13 +6,9 @@ export type SceneId = 'newyear' | 'christmas' | 'snow' | 'meteor';
 
 export type SceneMode = 'tree' | 'nebula';
 
-export type DisplayLayoutMode = 'auto' | 'standard' | 'ultrawide' | 'liauto-dual';
-
 export type EffectiveDisplayLayout = 'standard' | 'ultrawide' | 'liauto-dual';
 
 export type RendererBackendKind = 'webgpu' | 'webgl2';
-
-export type RendererPreference = 'auto' | 'webgpu' | 'webgl2';
 
 export type ThemeId =
   | 'rose-gold'
@@ -96,30 +92,6 @@ export interface BlessingConfig {
   fireworkText: string;
 }
 
-export type GestureType =
-  | 'none'
-  | 'fist'
-  | 'open'
-  | 'pinch'
-  | 'countdown-3'
-  | 'countdown-2'
-  | 'countdown-1';
-
-export interface GestureState {
-  active: boolean;
-  gesture: GestureType;
-  /** Normalized screen coordinates [0..1] */
-  pointerX: number;
-  pointerY: number;
-  /** Horizontal delta for orbit */
-  deltaX: number;
-  /** Vertical delta for orbit */
-  deltaY: number;
-  /** Hand scale estimate for zoom */
-  scale: number;
-  pinching: boolean;
-}
-
 export interface ThemeColorSet {
   primary: THREE.Color;
   secondary: THREE.Color;
@@ -133,4 +105,6 @@ export interface ThemeColorSet {
   skyBottom: THREE.Color;
   flareTint: THREE.Color;
   galaxyBase: THREE.Color;
+  gradeShadows: THREE.Color;
+  gradeLights: THREE.Color;
 }

@@ -1,22 +1,18 @@
 import { SCENES, SCENE_MAP } from '../config/scenes';
-import { QUALITY_PRESETS, THEMES, THEME_MAP } from '../config/themes';
+import { THEMES, THEME_MAP } from '../config/themes';
 import type { ExperienceAPI, SoundEngineAPI } from '../contracts';
-import type { HandController } from '../interaction/HandController';
 import type { PhotoStore } from '../storage/PhotoStore';
 import type { ShareService } from '../storage/ShareService';
 import type {
   BlessingConfig,
-  DisplayLayoutMode,
   EffectiveDisplayLayout,
   PhotoItem,
-  QualityLevel,
-  RendererBackendKind,
   SceneId,
   SceneMode,
   ThemeId,
 } from '../types';
 import type { BlessingFinale } from './BlessingFinale';
-import { CommunityView } from './CommunityView';
+import { loadCommunityQrs } from './CommunityView';
 import { icon, type IconName } from './icons';
 import { StudioBlade, type StudioTab } from './StudioBlade';
 
@@ -25,16 +21,16 @@ export interface ControlsOptions {
   sound: SoundEngineAPI;
   photoStore: PhotoStore;
   shareService: ShareService;
-  handController: HandController;
   blessingFinale: BlessingFinale;
   initialBlessing: BlessingConfig;
   initialPhotos: PhotoItem[];
-  webgpuSupported: boolean;
   onBlessingChange: (next: BlessingConfig) => void;
   onPhotosChange: (next: PhotoItem[]) => void;
 }
 
-type OverlayId = 'studio' | 'audio' | 'tools' | 'mobile-theme' | 'mobile-stage';
+type OverlayId = 'scenes' | 'studio' | 'audio' | 'tools' | 'group' | 'tip' | 'mobile-theme' | 'mobile-stage';
+
+const availableScenes = SCENES.filter((scene) => scene.available);
 
 const CLIMAX_LABELS: Record<SceneId, string> = {
   newyear: '烟花齐射',
@@ -63,9 +59,7 @@ function prefersReducedMotion(): boolean {
 export class Controls {
   private readonly experience: ExperienceAPI;
   private readonly sound: SoundEngineAPI;
-  private readonly handController: HandController;
   private readonly blessingFinale: BlessingFinale;
-  private readonly webgpuSupported: boolean;
   private readonly ac = new AbortController();
 
   private readonly appEl: HTMLElement;
@@ -80,13 +74,10 @@ export class Controls {
   private readonly toastIconEl: HTMLElement | null;
 
   private readonly studioBlade: StudioBlade;
-  private readonly communityView: CommunityView;
 
   private activeOverlay: OverlayId | null = null;
   private returnFocusEl: HTMLElement | null = null;
-  private toolsSubView: 'main' | 'community' = 'main';
   private pureView = false;
-  private rendererBackend: RendererBackendKind = 'webgl2';
 
   private toastTimer: number | null = null;
   private idleTimer: number | null = null;
@@ -101,9 +92,7 @@ export class Controls {
   constructor(opts: ControlsOptions) {
     this.experience = opts.experience;
     this.sound = opts.sound;
-    this.handController = opts.handController;
     this.blessingFinale = opts.blessingFinale;
-    this.webgpuSupported = opts.webgpuSupported;
 
     this.appEl = document.getElementById('app')!;
     this.hudEl = document.getElementById('hud')!;
@@ -116,7 +105,11 @@ export class Controls {
     this.toastThumbEl = document.getElementById('toast-thumb') as HTMLImageElement | null;
     this.toastIconEl = document.getElementById('toast-icon');
 
+    const mode = document.getElementById('renderer-mode');
+    if (mode) mode.textContent = this.experience.getRendererBackend() === 'webgpu' ? 'WebGPU' : 'WebGL2 HDR';
+
     this.hydrateIcons();
+    loadCommunityQrs();
     this.renderThemeBeads();
     this.renderTrackList();
 
@@ -155,20 +148,12 @@ export class Controls {
       onShutter: () => this.triggerShutterFlash(),
     });
 
-    this.communityView = new CommunityView({
-      signal: this.ac.signal,
-      onToast: (msg) => this.showToast(msg),
-      onTabSync: () => this.syncIndicators(false),
-    });
-
     this.bindControls();
     this.bindLifecycle();
     this.bindSwipeDismiss();
     this.bindKeyboard();
 
     this.syncTheme(this.experience.getTheme());
-    this.syncQuality(this.experience.getQuality());
-    this.syncDisplayLayout(this.experience.getDisplayLayout(), this.experience.getEffectiveDisplayLayout());
     this.syncAutoRotate(this.experience.isAutoRotate());
     this.syncAudioUI();
     this.syncPhotoCount(opts.initialPhotos.length);
@@ -180,54 +165,17 @@ export class Controls {
 
   // ==================== Public Sync Hooks ====================
 
-  public syncRendererBackend(
-    backend: RendererBackendKind,
-    adapterLabel: string,
-    webgpuSupported: boolean
-  ): void {
-    this.rendererBackend = backend;
-    const dot = document.getElementById('backend-dot');
-    const label = document.getElementById('backend-label');
-    const switchText = document.getElementById('renderer-switch-text');
-    const switchTag = document.getElementById('renderer-switch-tag');
-    const switchBtn = document.getElementById('btn-renderer-switch') as HTMLButtonElement | null;
-
-    dot?.classList.toggle('webgpu', backend === 'webgpu');
-    if (label) {
-      label.textContent = backend === 'webgpu' ? `WebGPU` : 'WebGL2';
-      label.title = adapterLabel;
-    }
-    if (switchText && switchTag && switchBtn) {
-      if (backend === 'webgpu') {
-        switchText.textContent = '切换至 WebGL2 HDR';
-        switchTag.textContent = '重载';
-        switchBtn.disabled = false;
-      } else if (webgpuSupported) {
-        switchText.textContent = '切换至 WebGPU 引擎';
-        switchTag.textContent = '重载';
-        switchBtn.disabled = false;
-      } else {
-        switchText.textContent = 'WebGPU 暂不可用';
-        switchTag.textContent = 'HDR';
-        switchBtn.disabled = true;
-      }
-    }
-  }
-
   public syncScene(scene: SceneId): void {
     const meta = SCENE_MAP[scene];
-    const subEl = document.getElementById('scene-subtitle');
-    if (subEl) subEl.textContent = meta.subtitle.replace(/^Starfall\s*·\s*/, '');
-
-    document.querySelectorAll<HTMLButtonElement>('#scene-switcher .scene-btn').forEach((btn) => {
-      btn.setAttribute('aria-selected', String(btn.dataset.scene === scene));
+    const name = document.getElementById('scene-name');
+    if (name) name.textContent = meta.shortName;
+    document.getElementById('btn-scenes')?.setAttribute('aria-label', `切换场景，当前：${meta.shortName}`);
+    document.querySelectorAll<HTMLButtonElement>('#scene-switcher [data-scene]').forEach((btn) => {
+      btn.setAttribute('aria-current', String(btn.dataset.scene === scene));
     });
 
-    const recommended = meta.recommendedTheme;
-    if (this.experience.getTheme() !== recommended) {
-      this.experience.setTheme(recommended);
-    }
     this.syncTheme(this.experience.getTheme());
+    if (this.activeOverlay === 'mobile-theme') this.renderMobileSheet('theme');
 
     // Keep default greeting/firework text synced when user hasn't customized away from scene presets
     const cur = this.studioBlade.getBlessing();
@@ -297,28 +245,18 @@ export class Controls {
     }
   }
 
-  public syncDisplayLayout(_mode: DisplayLayoutMode, effective: EffectiveDisplayLayout): void {
-    document.querySelectorAll<HTMLButtonElement>('#layout-radios .radio-opt').forEach((btn) => {
-      btn.setAttribute('aria-checked', String(btn.dataset.layout === effective));
-    });
+  public syncDisplayLayout(effective: EffectiveDisplayLayout): void {
     const restoreBtn = document.getElementById('btn-liauto-restore');
     const wing = document.getElementById('liauto-wing');
     if (effective !== 'liauto-dual') {
       wing?.classList.remove('collapsed');
       if (restoreBtn) restoreBtn.hidden = true;
     }
-    this.syncMoreIndicator();
   }
 
   public syncPhotoCount(count: number): void {
     const studioBtn = document.getElementById('btn-studio');
     studioBtn?.classList.toggle('customized', count > 0);
-  }
-
-  public syncHandActive(active: boolean): void {
-    const sw = document.getElementById('btn-cam-switch');
-    sw?.setAttribute('aria-checked', String(active));
-    this.syncMoreIndicator();
   }
 
   public syncAudioUI(): void {
@@ -340,7 +278,7 @@ export class Controls {
     durationMs = 2400,
     options?: { error?: boolean; thumbUrl?: string; sub?: string }
   ): void {
-    if (!this.toastEl || !this.toastTextEl) return;
+    if (this.pureView || !this.toastEl || !this.toastTextEl) return;
     if (this.toastTimer !== null) {
       window.clearTimeout(this.toastTimer);
       this.toastTimer = null;
@@ -536,14 +474,6 @@ export class Controls {
     });
   }
 
-  private syncQuality(level: QualityLevel): void {
-    const meta = document.getElementById('quality-meta');
-    if (meta) meta.textContent = QUALITY_PRESETS[level].label;
-    document.querySelectorAll<HTMLButtonElement>('#quality-radios .radio-opt').forEach((btn) => {
-      btn.setAttribute('aria-checked', String(btn.dataset.quality === level));
-    });
-  }
-
   private syncAutoRotate(enabled: boolean): void {
     document.getElementById('btn-rotate')?.setAttribute('aria-pressed', String(enabled));
   }
@@ -551,12 +481,6 @@ export class Controls {
   private syncCinema(enabled: boolean): void {
     this.appEl.classList.toggle('cinema', enabled);
     document.getElementById('btn-cinema')?.setAttribute('aria-pressed', String(enabled));
-  }
-
-  private syncMoreIndicator(): void {
-    const hasActive =
-      this.handController.isActive() || this.experience.getEffectiveDisplayLayout() !== 'standard';
-    document.getElementById('btn-more')?.classList.toggle('has-active', hasActive);
   }
 
   private syncLiAutoBlessing(blessing: BlessingConfig): void {
@@ -589,7 +513,12 @@ export class Controls {
     const tools = document.getElementById('tools-panel');
     const sheet = document.getElementById('mobile-sheet');
 
-    if (id === 'studio' && blade) {
+    if (id === 'scenes') {
+      const list = document.getElementById('scene-switcher')!;
+      list.hidden = false;
+      trigger?.setAttribute('aria-expanded', 'true');
+      list.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus();
+    } else if (id === 'studio' && blade) {
       blade.hidden = false;
       this.appEl.classList.add('blade-open');
       this.experience.setBladeOpen(true);
@@ -601,8 +530,14 @@ export class Controls {
       this.syncAudioUI();
     } else if (id === 'tools' && tools) {
       tools.hidden = false;
-      this.setToolsSubView('main');
       document.getElementById('btn-more')?.setAttribute('aria-expanded', 'true');
+    } else if (id === 'group' || id === 'tip') {
+      const panel = document.getElementById(`cpane-${id}`);
+      if (panel) {
+        panel.hidden = false;
+        panel.scrollTop = 0;
+      }
+      trigger?.setAttribute('aria-expanded', 'true');
     } else if ((id === 'mobile-theme' || id === 'mobile-stage') && sheet) {
       this.renderMobileSheet(id === 'mobile-theme' ? 'theme' : 'stage');
       sheet.hidden = false;
@@ -632,6 +567,15 @@ export class Controls {
     }
     if (audio) audio.hidden = true;
     if (tools) tools.hidden = true;
+    if (prev === 'scenes') {
+      document.getElementById('scene-switcher')!.hidden = true;
+      this.returnFocusEl?.setAttribute('aria-expanded', 'false');
+    }
+    if (prev === 'group' || prev === 'tip') {
+      const panel = document.getElementById(`cpane-${prev}`);
+      if (panel) panel.hidden = true;
+      this.returnFocusEl?.setAttribute('aria-expanded', 'false');
+    }
     if (sheet) {
       sheet.hidden = true;
       sheet.style.removeProperty('--drag-y');
@@ -652,18 +596,6 @@ export class Controls {
     }
     this.returnFocusEl = null;
     this.wake();
-  }
-
-  private setToolsSubView(view: 'main' | 'community'): void {
-    this.toolsSubView = view;
-    const main = document.getElementById('tools-main');
-    const comm = document.getElementById('tools-community');
-    if (main) main.hidden = view !== 'main';
-    if (comm) comm.hidden = view !== 'community';
-    if (view === 'community') {
-      this.communityView.ensureRendered();
-      requestAnimationFrame(() => this.syncIndicators(true));
-    }
   }
 
   private setupSegmentedObserver(): void {
@@ -821,12 +753,14 @@ export class Controls {
   private setPureView(enabled: boolean): void {
     if (this.pureView === enabled) return;
     this.pureView = enabled;
-    if (enabled) this.closeOverlay(false);
+    if (enabled) {
+      this.closeOverlay(false);
+      this.blessingFinale.hide();
+      if (this.toastEl) this.toastEl.hidden = true;
+    }
     this.appEl.classList.toggle('hud-hidden', enabled);
     this.hudEl.inert = enabled;
-    if (enabled) {
-      this.showToast('纯净赏景 · 轻点画面、按 H 或 Esc 恢复界面', 1900);
-    } else {
+    if (!enabled) {
       this.wake();
     }
   }
@@ -836,21 +770,34 @@ export class Controls {
   private bindControls(): void {
     const { signal } = this.ac;
 
-    // 4-Scene Segmented Switcher
-    document.querySelectorAll<HTMLButtonElement>('#scene-switcher .scene-btn').forEach((btn) => {
-      btn.addEventListener(
-        'click',
-        () => {
-          const id = btn.dataset.scene as SceneId | undefined;
-          if (id && id !== this.experience.getScene()) {
-            this.experience.setScene(id);
-          }
-        },
-        { signal }
-      );
+    const sceneTrigger = document.getElementById('btn-scenes')!;
+    const sceneList = document.getElementById('scene-switcher')!;
+    sceneTrigger.addEventListener('click', () => this.openOverlay('scenes', sceneTrigger), { signal });
+    const items = availableScenes.map(({ id, shortName }) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'menu-item';
+      button.dataset.scene = id;
+      button.textContent = shortName;
+      button.insertAdjacentHTML('beforeend', icon('check', 16));
+      button.addEventListener('click', () => {
+        this.closeOverlay(true);
+        if (id !== this.experience.getScene()) this.experience.setScene(id);
+      }, { signal });
+      return button;
     });
+    sceneList.replaceChildren(...items);
+    sceneList.addEventListener('keydown', (event) => {
+      const index = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const delta = event.key === 'ArrowDown' ? 1 : -1;
+        items[(index + delta + items.length) % items.length].focus();
+      }
+    }, { signal });
 
-    // Top-right 4 tools
+    // Top-right tools
+    document.getElementById('btn-pure-view')?.addEventListener('click', () => this.setPureView(true), { signal });
     document.getElementById('btn-audio')?.addEventListener(
       'click',
       (e) => this.openOverlay('audio', e.currentTarget as HTMLElement),
@@ -932,72 +879,14 @@ export class Controls {
       },
       { signal }
     );
-    document.getElementById('btn-pure-view')?.addEventListener('click', () => this.setPureView(true), { signal });
 
-    document.querySelectorAll<HTMLButtonElement>('#quality-radios .radio-opt').forEach((btn) => {
-      btn.addEventListener(
-        'click',
-        () => {
-          const level = btn.dataset.quality as QualityLevel | undefined;
-          if (!level) return;
-          this.experience.setQuality(level);
-          this.syncQuality(level);
-          this.showToast(`渲染画质已切换为 ${QUALITY_PRESETS[level].label}`);
-        },
-        { signal }
+    for (const id of ['group', 'tip'] as const) {
+      const trigger = document.getElementById(`btn-${id}`);
+      trigger?.addEventListener('click', () => this.openOverlay(id, trigger), { signal });
+      document.querySelector(`#cpane-${id} .circle-btn`)?.addEventListener(
+        'click', () => this.closeOverlay(true), { signal }
       );
-    });
-
-    document.querySelectorAll<HTMLButtonElement>('#layout-radios .radio-opt').forEach((btn) => {
-      btn.addEventListener(
-        'click',
-        () => {
-          const layout = btn.dataset.layout as DisplayLayoutMode | undefined;
-          if (!layout) return;
-          this.experience.setDisplayLayout(layout);
-        },
-        { signal }
-      );
-    });
-
-    document.getElementById('btn-renderer-switch')?.addEventListener(
-      'click',
-      () => {
-        if (this.rendererBackend === 'webgl2' && !this.webgpuSupported) {
-          this.showToast('当前浏览器或设备暂不支持 WebGPU', 3400, { error: true });
-          return;
-        }
-        const target = this.rendererBackend === 'webgpu' ? 'webgl2' : 'webgpu';
-        this.showToast(`正在切换至 ${target === 'webgpu' ? 'WebGPU' : 'WebGL2 HDR'} 引擎…`, 1800);
-        window.setTimeout(() => {
-          const url = new URL(window.location.href);
-          url.searchParams.set('renderer', target);
-          url.searchParams.set('scene', this.experience.getScene());
-          window.location.assign(url.toString());
-        }, 180);
-      },
-      { signal }
-    );
-
-    document.getElementById('btn-cam-switch')?.addEventListener(
-      'click',
-      () => {
-        void this.handController.toggle();
-      },
-      { signal }
-    );
-    document.getElementById('btn-cam-close')?.addEventListener('click', () => this.handController.stop(), { signal });
-
-    document.getElementById('btn-open-community')?.addEventListener(
-      'click',
-      () => this.setToolsSubView('community'),
-      { signal }
-    );
-    document.getElementById('btn-community-back')?.addEventListener(
-      'click',
-      () => this.setToolsSubView('main'),
-      { signal }
-    );
+    }
 
     // Li Auto 32:9 Co-Pilot Blade
     document.getElementById('btn-liauto-collapse')?.addEventListener(
@@ -1026,15 +915,6 @@ export class Controls {
       (e) => this.openOverlay('studio', e.currentTarget as HTMLElement),
       { signal }
     );
-    document.getElementById('btn-liauto-center')?.addEventListener(
-      'click',
-      () => {
-        this.experience.setDisplayLayout('ultrawide');
-        this.showToast('已切换至带鱼屏居中视图');
-      },
-      { signal }
-    );
-
     document.addEventListener('fullscreenchange', () => this.syncFullscreenButton(), { signal });
     document.addEventListener('webkitfullscreenchange', () => this.syncFullscreenButton(), { signal });
   }
@@ -1050,10 +930,10 @@ export class Controls {
         this.wake();
         if (this.activeOverlay) {
           const target = e.target as Node;
-          const openPanel = document.querySelector('#studio-blade:not([hidden]), #audio-panel:not([hidden]), #tools-panel:not([hidden]), #mobile-sheet:not([hidden])');
+          const openPanel = document.querySelector('#scene-switcher:not([hidden]), #studio-blade:not([hidden]), #audio-panel:not([hidden]), #tools-panel:not([hidden]), .community-panel:not([hidden]), #mobile-sheet:not([hidden])');
           const insideTrigger =
             target instanceof Element &&
-            Boolean(target.closest('#btn-studio, #btn-audio, #btn-more, #mob-btn-stage, #mob-btn-theme, #mob-btn-studio'));
+            Boolean(target.closest('#btn-scenes, #btn-studio, #btn-audio, #btn-more, #community-actions button, #mob-btn-stage, #mob-btn-theme, #mob-btn-studio'));
           if (openPanel && !openPanel.contains(target) && !insideTrigger) {
             this.closeOverlay(false);
           }
@@ -1116,7 +996,7 @@ export class Controls {
           }
         }
         // Pure-view single-tap restore (only when single pointer and <= 8px movement)
-        if (this.pureView && !this.pointerWasMulti && this.dragDist <= 8) {
+        if (this.pureView && e.type === 'pointerup' && !this.pointerWasMulti && this.dragDist <= 8) {
           this.setPureView(false);
         }
       }
@@ -1188,11 +1068,7 @@ export class Controls {
           if (this.blessingFinale.isVisible()) {
             this.blessingFinale.hide();
           } else if (this.activeOverlay) {
-            if (this.activeOverlay === 'tools' && this.toolsSubView === 'community') {
-              this.setToolsSubView('main');
-            } else {
-              this.closeOverlay(true);
-            }
+            this.closeOverlay(true);
           } else if (this.pureView) {
             this.setPureView(false);
           } else if (this.experience.isPhotoFocused()) {
@@ -1207,11 +1083,12 @@ export class Controls {
 
         const key = e.key.toLowerCase();
         if (key === '[' || key === ']') {
-          const idx = SCENES.findIndex((s) => s.id === this.experience.getScene());
+          const idx = availableScenes.findIndex((s) => s.id === this.experience.getScene());
           const delta = key === ']' ? 1 : -1;
-          const next = SCENES[(idx + delta + SCENES.length) % SCENES.length];
+          const next = availableScenes[(idx + delta + availableScenes.length) % availableScenes.length];
+          if (this.activeOverlay === 'scenes') this.closeOverlay(true);
           this.experience.setScene(next.id);
-        } else if (e.code === 'Space') {
+        } else if (e.code === 'Space' && target?.tagName !== 'BUTTON') {
           e.preventDefault();
           const next = !this.experience.isAutoRotate();
           this.experience.setAutoRotate(next);
@@ -1241,9 +1118,7 @@ export class Controls {
           this.showToast('观景视角已复位');
         } else if (key === 'p') {
           this.handleScreenshot();
-        } else if (key === 'w') {
-          this.experience.cycleDisplayLayout();
-        } else if (key === 'h') {
+        } else if (key === 'h' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
           this.setPureView(!this.pureView);
         }
       },

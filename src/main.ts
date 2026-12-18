@@ -5,20 +5,15 @@ import './styles/theater.css';
 
 import { SoundEngine } from './audio/SoundEngine';
 import { resolveInitialSceneFromUrl, SCENE_MAP } from './config/scenes';
-import { THEME_MAP } from './config/themes';
 import type { ExperienceAPI } from './contracts';
-import { HandController } from './interaction/HandController';
-import {
-  createCinemaExperience,
-  type RendererBootstrapResult,
-} from './scene/RendererBackend';
+import { createCinemaExperience } from './scene/RendererBackend';
 import {
   loadBlessing,
   PhotoStore,
   readSharedConfigFromHash,
 } from './storage/PhotoStore';
 import { ShareService } from './storage/ShareService';
-import type { BlessingConfig, PhotoItem, ThemeId } from './types';
+import type { BlessingConfig, PhotoItem } from './types';
 import { BlessingFinale } from './ui/BlessingFinale';
 import { Controls } from './ui/Controls';
 
@@ -57,7 +52,7 @@ function initCurtainRail(): (pct: number, stage: string) => void {
   };
 }
 
-function showWebGLError(message?: string): void {
+function showGraphicsError(message?: string): void {
   const app = document.getElementById('app');
   app?.classList.add('ready');
   const overlay = document.getElementById('webgl-error');
@@ -72,20 +67,16 @@ async function bootstrap(): Promise<void> {
 
   const canvas = document.getElementById('scene') as HTMLCanvasElement | null;
   if (!canvas) {
-    showWebGLError('未找到 3D 渲染画布，请刷新页面重试。');
+    showGraphicsError('未找到 3D 渲染画布，请刷新页面重试。');
     return;
   }
 
   const initialScene = resolveInitialSceneFromUrl();
   const initialSceneMeta = SCENE_MAP[initialScene];
   let currentBlessing: BlessingConfig = loadBlessing();
-  let initialTheme: ThemeId = initialSceneMeta.recommendedTheme;
 
   const shared = readSharedConfigFromHash();
   if (shared) {
-    if (shared.theme && THEME_MAP[shared.theme]) {
-      initialTheme = shared.theme;
-    }
     if (shared.blessing) {
       currentBlessing = {
         ...currentBlessing,
@@ -110,15 +101,14 @@ async function bootstrap(): Promise<void> {
   const blessingFinale = new BlessingFinale();
 
   let controls: Controls | null = null;
-  let boot: RendererBootstrapResult;
   let experience: ExperienceAPI;
 
-  setProgress(48, '正在唤醒 WebGPU / WebGL2 光影引擎…');
+  setProgress(48, '正在初始化光影效果…');
 
   try {
-    boot = await createCinemaExperience(canvas, sound, {
+    experience = await createCinemaExperience(canvas, sound, {
       initialScene,
-      initialTheme,
+      initialTheme: shared?.theme,
       callbacks: {
         onStatus: (msg) => controls?.showToast(msg),
         onIntroComplete: () => {
@@ -138,8 +128,8 @@ async function bootstrap(): Promise<void> {
           blessingFinale.hide();
           controls?.syncMode(mode);
         },
-        onDisplayLayoutChange: (mode, effective) => {
-          controls?.syncDisplayLayout(mode, effective);
+        onDisplayLayoutChange: (layout) => {
+          controls?.syncDisplayLayout(layout);
         },
         onFireworksStateChange: (active) => {
           if (active) blessingFinale.hide();
@@ -156,10 +146,9 @@ async function bootstrap(): Promise<void> {
         },
       },
     });
-    experience = boot.experience;
   } catch (err) {
     console.error('[Starfall] Graphics init failed:', err);
-    showWebGLError('请使用支持 WebGPU 或 WebGL2 的最新版 Chrome、Edge、Safari 或 Firefox，并开启硬件加速。');
+    showGraphicsError();
     return;
   }
 
@@ -173,48 +162,14 @@ async function bootstrap(): Promise<void> {
     console.warn('[Starfall] Failed to load saved photos:', err);
   }
 
-  const handController = new HandController({
-    onGestureState: (state, dt) => {
-      experience.applyGestureState(state, dt);
-    },
-    onModeGesture: (mode) => {
-      if (experience.getMode() !== mode) {
-        experience.setMode(mode);
-        controls?.showToast(mode === 'nebula' ? '星云散开 · 3D 照片星廊浮现' : '星河聚拢 · 重塑星穹圣诞树');
-      }
-    },
-    onPinchAction: (active, ndcX, ndcY) => {
-      if (active) {
-        if (experience.getMode() === 'nebula') {
-          const focused = experience.focusNearestPhoto();
-          if (!focused) experience.scatterSparkAtNdc(ndcX, ndcY);
-        } else {
-          experience.scatterSparkAtNdc(ndcX, ndcY);
-        }
-      } else if (experience.isPhotoFocused()) {
-        experience.unfocusPhoto();
-      }
-    },
-    onFireworksCountdownTrigger: () => {
-      if (!experience.isFireworksActive()) {
-        experience.triggerFireworksShow(currentBlessing);
-        controls?.showToast('手势触发：剧目高潮启幕');
-      }
-    },
-    onStatus: (msg) => controls?.showToast(msg),
-    onActiveChange: (active) => controls?.syncHandActive(active),
-  });
-
   controls = new Controls({
     experience,
     sound,
     photoStore,
     shareService,
-    handController,
     blessingFinale,
     initialBlessing: currentBlessing,
     initialPhotos,
-    webgpuSupported: boot.webgpuSupported,
     onBlessingChange: (next) => {
       currentBlessing = next;
     },
@@ -223,7 +178,6 @@ async function bootstrap(): Promise<void> {
     },
   });
 
-  controls.syncRendererBackend(boot.backend, boot.adapterLabel, boot.webgpuSupported);
   controls.syncScene(experience.getScene());
 
   setProgress(100, '星落剧场已就绪');
@@ -246,15 +200,9 @@ async function bootstrap(): Promise<void> {
         });
       },
     });
-  } else if (boot.fellBackFromWebGPU) {
-    controls.showToast('当前环境不支持 WebGPU，已优雅降级至 WebGL2 HDR 引擎', 3600);
-  } else {
-    const label = boot.backend === 'webgpu' ? `WebGPU · ${boot.adapterLabel}` : 'WebGL2 HDR';
-    controls.showToast(`${SCENE_MAP[experience.getScene()].name} 已就绪（${label}）· 轻点天际互动`, 3400);
   }
 
   window.addEventListener('beforeunload', () => {
-    handController.dispose();
     controls?.dispose();
     blessingFinale.dispose();
     experience.dispose();
