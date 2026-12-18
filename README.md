@@ -4,7 +4,8 @@
 
 <p align="center">
   <a href="https://innovgame.github.io/starfall/"><strong>在线体验</strong></a> ·
-  <a href="https://innovgame-starfall.innovgame.workers.dev/">Cloudflare 备用站</a> ·
+  <a href="./CHANGELOG.md">更新日志</a> ·
+  <a href="./docs/releases/release-workflow.md">版本发布</a> ·
   <a href="#制作与分享">制作与分享</a> ·
   <a href="#本地开发">本地开发</a> ·
   <a href="https://github.com/Innovgame/starfall/issues">反馈问题</a>
@@ -49,7 +50,7 @@
 <details>
 <summary>设备适配与渲染模式</summary>
 
-Starfall 优先使用 WebGPU；浏览器不支持或初始化失败时，自动使用 WebGL2 HDR。两种后端共用同一套场景、粒子动画和光效。点击右上角「更多信息」可查看当前模式。
+Starfall 优先使用 WebGPU；浏览器不支持或初始化失败时，自动使用 WebGL2 HDR。两种后端共用同一套场景、粒子动画和光效。点击右上角「更多信息」可查看当前模式、版本和构建标识。
 
 - **画质**：启动时按设备能力分配粒子数量。播放时根据持续帧率调整渲染分辨率、粒子密度和光效精度，不重启演出。
 - **构图**：窗口尺寸、方向或像素密度变化时自动调整。宽高比达到 2.1 时使用超宽构图；达到 2.75 且高度至少为 480 CSS 像素时，主景偏左，右侧显示可收起的副驾互动卡。相同比例的单块超宽屏也会触发这一布局。
@@ -71,6 +72,8 @@ npm run dev
 
 | 命令 | 用途 |
 | --- | --- |
+| `npm run check:release` | 核对版本、锁文件和更新日志，运行发版规则测试 |
+| `npm run release:notes` | 预览本版发布说明，不创建标签或上传文件 |
 | `npm run typecheck` | 检查 TypeScript 类型 |
 | `npm run check:newyear` | 检查跨年阵型轮播、手动续时与烟花齐射时序 |
 | `npm run check:dls` | 检查界面样式与图标规范 |
@@ -88,24 +91,7 @@ npm run dev
 
 将 `dist/` 中的文件发布到静态站点即可。使用 GitHub Pages 时，选择 GitHub Actions 作为发布来源，推送到 `main` 后由仓库工作流构建并发布。
 
-#### Cloudflare 备用站
-
-[Wrangler 配置](./wrangler.jsonc) 使用 Workers Static Assets，仅发布 `dist/`。首次部署前确认 `name` 在你的 Cloudflare 账户中未被其他项目使用。发布后可使用 Wrangler 输出的 `workers.dev` 地址，场景参数和分享链接会沿用当前站点域名。
-
-```sh
-npm ci
-npm run build
-npm run deploy:cloudflare -- --dry-run
-npx wrangler@4.176.0 login
-npm run deploy:cloudflare
-```
-
-要启用[独立的 Cloudflare 发布流程](./.github/workflows/cloudflare.yml)，在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中配置以下两项。
-
-- 在 **Secrets** 中添加 `CLOUDFLARE_API_TOKEN`。使用 [Cloudflare API 令牌](https://dash.cloudflare.com/?to=/:account/api-tokens)，将 Workers Scripts 编辑权限限定到目标账户。
-- 在 **Variables** 中添加 `CLOUDFLARE_ACCOUNT_ID`，填写目标账户的 [Account ID](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/)。
-
-配置后可在 **Actions → Deploy to Cloudflare** 选择 `main` 手动运行。之后推送到 `main` 会同时触发两个站点的独立部署。缺少账户 ID 或令牌时，推送会跳过 Cloudflare 发布。两个地址独立访问，不自动切换。
+每次成功构建都会生成可下载的 `Starfall-AxureShow` 完整站点包。只有在主分支手动运行发布流程并填写目标版本时，才会在 Pages 部署验证后创建版本标签和带 ZIP 的 GitHub Release。详见[发布流程](./docs/releases/release-workflow.md)。
 
 **部署前请替换或删除 [public/qr/](./public/qr/) 中的原项目二维码。** `group-qr.png` 对应「社区」，`wechat-pay.png` 和 `alipay-pay.png` 对应「赞助」。群码加载成功才显示社区入口，任一收款码加载成功就显示赞助入口。换图后需重新构建；本地开发时需重启开发服务。
 

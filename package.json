@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "deploy:cloudflare": "npx --yes wrangler@4.176.0 deploy",
+    "check:release": "node --test scripts/release.test.mjs && node scripts/release.mjs",
+    "release:notes": "node scripts/release.mjs --notes",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "check:newyear": "node scripts/check-newyear.mjs",
