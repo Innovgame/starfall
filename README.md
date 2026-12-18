@@ -1,134 +1,97 @@
-# Starfall · 星落剧场
+<h1 align="center">Starfall · 星落剧场</h1>
 
-> Cinema-grade interactive 3D Festive VFX Suite (Galaxy Christmas Tree · New Year Fireworks · Bokeh Snowfall · Volumetric Aurora) built with **Three.js WebGPU (TSL)** primary engine and automatic graceful fallback to a **20-shader Custom WebGL2 HDR** pipeline, featuring anamorphic flares, procedural Web Audio orchestra, and ultrawide/Li Auto dual-screen cockpit modes.
+<p align="center">在浏览器里放一场烟花，把圣诞树变成照片星廊，或将一片星空做成送给朋友的贺卡。</p>
 
-- **Live Demo (GitHub Pages)**: [https://innovgame.github.io/starfall/](https://innovgame.github.io/starfall/)
-- **Inspiration**: First scene (*Celestial Noel*) inspired by [zwxll/galaxy-christmas-tree](https://github.com/zwxll/galaxy-christmas-tree), completely re-architected in TypeScript with WebGPU/TSL + WebGL2 HDR cinematography, built to grow into a multi-scene festive 3D VFX theater (Christmas Tree, New Year Fireworks, Winter Snowfall & more).
+<p align="center">
+  <a href="https://innovgame.github.io/starfall/"><strong>在线体验</strong></a> ·
+  <a href="#制作与分享">制作与分享</a> ·
+  <a href="#本地开发">本地开发</a> ·
+  <a href="https://github.com/Innovgame/starfall/issues">反馈问题</a>
+</p>
 
----
+[![新年烟花：两束金色烟花在宫灯两侧绽放，倒映在湖面上](./docs/images/starfall-newyear.jpg)](https://innovgame.github.io/starfall/?scene=newyear)
 
-## Visual Showcase · 电影级视觉实拍
+**[新年烟花](https://innovgame.github.io/starfall/?scene=newyear)** 是开场剧目。轻点夜空放一束烟花，或按 `G` 看一轮齐射。点击下方图片，直接进入另一幕。
 
-| 新年盛典烟花 · Grand New Year Gala (默认首屏) | 璀璨流星雨 · Perseid Meteor Shower |
-| :---: | :---: |
-| <img src="./docs/images/preview-newyear-gala.jpg" alt="Grand New Year Fireworks Harbor Gala" width="440" /> | <img src="./docs/images/preview-meteor-shower.jpg" alt="Perseid Meteor Shower & Sky Mirror Salt Lake" width="440" /> |
+| [星穹圣诞](https://innovgame.github.io/starfall/?scene=christmas) | [冬夜雪境](https://innovgame.github.io/starfall/?scene=snow) | [流星雨](https://innovgame.github.io/starfall/?scene=meteor) |
+| :---: | :---: | :---: |
+| [![粉金色光带环绕的粒子圣诞树](./docs/images/starfall-christmas.jpg)](https://innovgame.github.io/starfall/?scene=christmas) | [![极光下的雪松和暖光木屋](./docs/images/starfall-snow.jpg)](https://innovgame.github.io/starfall/?scene=snow) | [![流星掠过银河与湖面](./docs/images/starfall-meteor.jpg)](https://innovgame.github.io/starfall/?scene=meteor) |
+| 在圣诞树与照片星廊之间切换 | 从微雪切到暴雪，点亮极光 | 轻点湖面许愿，召唤火流星 |
 
-| 冬夜雪境 · Winter Snow Sanctuary | 粉金星河圣诞树 · Celestial Noel |
-| :---: | :---: |
-| <img src="./docs/images/preview-winter-snow.jpg" alt="Winter Snow Sanctuary & Aurora Cabin" width="440" /> | <img src="./docs/images/preview-rosegold-tree.jpg" alt="Rose Gold Nebula Christmas Tree" width="440" /> |
+## 制作与分享
 
-| 32:9 带鱼屏全景居中 · 英仙座银河拱桥与火流星 |
-| :---: |
-| <img src="./docs/images/preview-meteor-32x9.jpg" alt="32:9 Ultrawide Centered Meteor Shower" width="880" /> |
+1. 打开**创作定制 → 祝福**，填写收件人、寄语和署名。点「预览贺卡」查看效果，再点「保存祝福」。
+2. 在**照片**里最多可添加 25 张图片。进入「星穹圣诞」的星云模式，点选照片即可拉近查看。
+3. 打开**分享**，复制邀请链接、展示二维码，或生成 **1080 × 1920** 的 PNG 海报。
 
-| 32:9 带鱼屏全景居中 · 新年海湾烟花大秀 |
-| :---: |
-| <img src="./docs/images/preview-newyear-32x9.jpg" alt="32:9 Ultrawide Centered New Year Fireworks" width="880" /> |
+**分享链接不会发送你的照片。** 链接和二维码包含配色与祝福，照片只保存在当前浏览器中。想让朋友看到某张照片，可以先在星廊中选中它，再导出海报或按 `P` 保存剧照。
 
-| 理想汽车 32:9 双联屏 · 冬夜雪境与四剧目副驾面板 |
-| :---: |
-| <img src="./docs/images/preview-snow-liauto.jpg" alt="Li Auto 32:9 Dual-Screen Winter Snow Sanctuary" width="880" /> |
+## 观赏与操作
 
-| 星云散开与流金 3D 照片画廊 · Nebula Gallery | 2.39:1 变形宽银幕电影模式 · Anamorphic Cinema Mode |
-| :---: | :---: |
-| <img src="./docs/images/preview-nebula-gallery.jpg" alt="Spiral Nebula & 3D Golden Halo Photo Gallery" width="440" /> | <img src="./docs/images/preview-cinema-mode.jpg" alt="2.39:1 Anamorphic Cinema Mode" width="440" /> |
+点击左上角的场景名展开列表。拖动画面调整视角，滚轮或双指捏合缩放。每个场景有一套推荐色，手动选色后，切换场景会沿用你的选择。
 
----
+想让画面铺满屏幕，点右上角的全屏按钮，再点闭眼图标隐藏界面。轻点画面即可恢复。
 
-## Cinema-Grade Highlights · 核心电影级特效升级
-
-### 0. Native WebGPU + TSL Primary Engine & Graceful WebGL2 HDR Fallback (`RendererBackend.ts`, `WebGPUExperience.ts`)
-- Starfall automatically uses WebGPU when the browser can initialize a compatible adapter and render the scene. If the API is unavailable or initialization fails, Starfall starts the WebGL2 HDR pipeline.
-- Open **更多信息 → 当前渲染模式** to check the active renderer. Older links with a `renderer` query parameter also use automatic selection.
-
-### 1. Full HDR Multi-Stage Post-Processing (`PostProcessing.ts`)
-- **Half-Float HDR Pipeline** with 4–6 level **Dual-Kawase Mip-Chain Bloom** for buttery, wide-radius filmic halos.
-- **Anamorphic Horizontal Lens Flare** — dynamic horizontal light streaks tinted to the active theme, radiating from the Bethlehem Star, crystal ornaments, and firework detonations.
-- **Screen-Space Volumetric God-Rays** — 16-tap animated radial light shafts projecting from the tree-top star.
-- **ACES Filmic Tone Mapping**, dynamic radial **Chromatic Aberration** surging on shockwaves, optical vignette, subtle animated film grain, and **2.39:1 Anamorphic Letterbox Cinema Mode**.
-
-### 2. 185,000+ GPU-Driven Multi-Layer 3D Scene
-- **Sculpted 9-Tier Conifer Tree (`TreeParticles.ts`)**: Layered pine-bough spiral fronds, luminous starlight core, swagged tinsel garlands, 4-point diffraction diamond stars, and floating aura dust — smoothly morphing via GPU curl turbulence into a **4-arm 3D Spiral Nebula Galaxy**.
-- **Twin Counter-Rotating Volumetric Energy Ribbons & Instanced Crystal Ornaments (`RibbonAndOrnaments.ts`)**: Flowing iridescent plasma filigree ribbons, trailing stardust, faceted 3D diamond/crystal baubles, and an **8-pointed Crystalline Bethlehem Star** encircled by counter-rotating golden astrolabe rings.
-- **Volumetric Atmospheric Stage (`EnvironmentStage.ts`)**: Procedural deep-space Milky Way dome, undulating **3D Volumetric Aurora Borealis** curtains, **Reflective Frozen Mirror Galaxy Floor** with expanding light shockwaves, **3D Shallow-DoF Bokeh Snowfall**, and periodic plasma-tail **Shooting Stars**.
-
-### 3. 4-Phase Cinematic Fireworks & Photo Particle Show (`FireworksShow.ts`)
-- **3 → 2 → 1 3D Particle Countdown** suspended in mid-air with radial shockwaves.
-- **Ballistic 3D Fireworks Salvo**: Golden Chrysanthemum, Weeping Willow, Double Concentric Ring, Spiral Galaxy Palm, Heart Burst, and delayed Crackle Sub-Sparks with screen-space flash illumination & shockwave dispersion.
-- **3D Photo Particle Morphing Fireworks**: Rockets detonate and morph into luminous 3D color-sampled particle mosaics of your photos (or built-in luxury winter art cards), then dissolve into drifting embers.
-- **Custom 3D Particle Text Finale**: Renders your personalized holiday message and sender name as a glowing 3D constellation.
-
-### 4. 3D Golden Halo Photo Gallery & Built-In Luxury Art Cards (`PhotoGallery.ts`)
-- Upload up to **25 personal photos** (persisted locally via IndexedDB, auto-cropped to crisp 768×768 textures), or enjoy **6 built-in procedural celestial winter art cards** immediately out of the box.
-- Hidden cleanly in Tree mode; smoothly orbits in **Nebula mode** as circular champagne-gold halo medallions with hero focus flight.
-
-### 5. Procedural Web Audio Cinema Orchestra & FFT Reactivity (`SoundEngine.ts`)
-- Zero external audio asset dependencies: real-time Web Audio synthesizer with **Starlight Celesta**, **Detuned Cinema Strings Pad**, **2.8s Algorithmic Stereo Concert-Hall Convolution Reverb**, **Deep Sub-Bass**, **Sleigh Bells**, and physically synthesized firework launches, sub-booms & crackle cascades.
-- **4 Holiday Arrangements**: *Jingle Bells Cinema*, *Silent Night Ethereal*, *We Wish You Orchestral*, *Carol of the Bells Cosmic*.
-- **Live FFT Spectrum Reactivity**: Tree shimmer, aurora intensity, star corona, and exposure subtly breathe with the music.
-
-### 6. Serverless QR Sharing & 1080×1920 Poster Export
-- **Serverless Share Links & QR Code (`ShareService.ts`)**: Encodes custom theme + winter blessing into a compact `#share=` URL hash with a scannable champagne-gold QR code and one-click **1080×1920 Cinema Holiday Poster PNG** export.
-
-### 跨场景光影主题
-
-首次打开剧目时使用它的推荐配色。手动选色后，本次浏览中切换剧目会保留该颜色。分享链接中的主题也会保留，直到重新选色。
-
-新增剧目时，在 `src/config/scenes.ts` 设置 `recommendedTheme`。`SceneTheme` 负责选色和渐变，WebGL2 与 WebGPU 在最终合成时统一为暗部和亮部调色。使用现有合成流程的剧目会自动响应色珠。若要单独控制粒子、天空或光带，可直接使用 `ThemeColorSet` 中的 `primary`、`secondary`、`skyBottom` 等颜色。
-
-### 7. 带鱼屏 / 理想汽车双联屏适配、沉浸全屏、社区与赞助
-- **切换场景**。点击左上角当前场景名展开列表，选择后自动收起。也可按 `[` 或 `]` 切换到上一个或下一个场景。
-- **自动画质**。启动时根据逻辑核心数、浏览器提供的设备内存信息和触控能力分配粒子数量，根据画布尺寸和像素密度限制渲染分辨率。持续低帧率时会逐步降低分辨率和光效精度，帧率稳定回升后逐步恢复。切换场景和调整窗口后会重新采样，后台时间不计入。
-- **自动适配画面**。进入剧场、旋转屏幕、调整窗口或切换全屏时，画面会根据实际可用宽高重新构图。渲染分辨率跟随设备像素比，并受当前画质上限约束。
-  - 宽高比达到 2.1 时，启用带鱼屏全景构图，视场角调整为 `41.5°`。
-  - 宽高比达到 2.75 且可用高度至少为 480 CSS 像素时，启用双联屏构图，主景偏左，右侧显示可收起的副驾互动卡。此判断依据窗口尺寸，无法区分相同比例的单块超宽屏和双联屏。
-- **隐藏界面**。点右上角的闭眼图标或按 `H` 即可隐藏所有控件，拖动和双指缩放仍可用。轻点画面、按 `H` 或 `Esc` 恢复。
-- **全屏沉浸显示（快捷键 `F` 或右上角全屏按钮）**：同时支持标准 Fullscreen API、Safari WebKit 全屏与车机/移动端 WebView 沉浸全屏兜底。
-- **主界面左上角「社区」和「赞助」**。点击对应按钮即可查看二维码。访客只能查看和扫码，二维码由仓库维护者在 `public/qr/` 中添加或替换。
-  - `group-qr.png` 用于加入交流群。
-  - `wechat-pay.png` 用于微信赞赏，`alipay-pay.png` 用于支付宝。可只放其中一张。
-  - 群码加载成功后显示「社区」；微信或支付宝任一赞助码加载成功后显示「赞助」。两者都没有时隐藏整个入口区。推送到 `main` 并完成 GitHub Pages 部署后，刷新页面即可看到新码。若本地开发服务正在运行，换图后需重启。
-
----
-
-## Controls & Shortcuts · 交互与快捷键
-
-| Action / Key | Effect |
+| 快捷键 | 操作 |
 | --- | --- |
-| Drag / Swipe | Smooth damped 3D orbital camera |
-| Scroll / Pinch | Zoom in & out |
-| Click / Tap Canvas | Scatter 3D starlight burst & chime (or pick photo in Nebula mode) |
-| `Space` | Pause / Resume auto-rotation |
-| `I` | Replay 3-Act cinematic opening sequence |
-| `X` / `2` | Toggle **Tree ↔ Spiral Nebula** morph |
-| `T` / `1` | Return to Tree mode |
-| `G` | Trigger the current scene’s finale |
-| `C` | Toggle **2.39:1 Cinema Mode** + Director's Camera Choreography |
-| `P` | Capture & download crisp PNG screenshot |
-| `M` / `N` | Toggle orchestral music / Next holiday track |
-| `R` / `F` / `H` | Reset camera / Fullscreen / Hide or show HUD |
-| `Esc` | Unfocus photo / Stop fireworks / Close modal |
+| `[` / `]` | 上一个 / 下一个场景 |
+| `X` / `T` | 切换当前场景的阵型、树与星云、雪量或流星密度 |
+| `G` | 触发当前场景的演出，如烟花齐射或极光爆发 |
+| `Space` / `R` | 开关自动环绕 / 重置视角 |
+| `M` / `N` | 开关音乐 / 下一首 |
+| `I` / `P` | 重播开场 / 保存 PNG 剧照 |
+| `C` / `F` / `H` | 电影模式 / 全屏 / 隐藏或恢复界面 |
 
----
+<details>
+<summary>设备适配与渲染模式</summary>
 
-## Development · 本地开发
+Starfall 优先使用 WebGPU；浏览器不支持或初始化失败时，自动使用 WebGL2 HDR。两种渲染模式的场景细节有所不同。点击右上角「更多信息」可查看当前模式。
+
+- **画质**：启动时按设备能力分配粒子数量。播放时根据持续帧率调整渲染分辨率和光效精度，不重启演出。
+- **构图**：窗口尺寸、方向或像素密度变化时自动调整。宽高比达到 2.1 时使用超宽构图；达到 2.75 且高度至少为 480 CSS 像素时，主景偏左，右侧显示可收起的副驾互动卡。相同比例的单块超宽屏也会触发这一布局。
+
+</details>
+
+## 本地开发
+
+使用 Node.js 22 和 npm，与 [GitHub Pages 构建环境](./.github/workflows/deploy.yml) 保持一致。
 
 ```bash
-npm install
+git clone https://github.com/Innovgame/starfall.git
+cd starfall
+npm ci
 npm run dev
 ```
 
-Build & typecheck:
+打开终端输出的本地地址。可在地址末尾加上 `?scene=meteor` 等参数，直接调试指定场景。
 
-```bash
-npm run build
-npm run preview
-```
+| 命令 | 用途 |
+| --- | --- |
+| `npm run typecheck` | 检查 TypeScript 类型 |
+| `npm run check:dls` | 检查界面样式与图标规范 |
+| `npm run build` | 检查类型并构建到 `dist/` |
+| `npm run preview` | 在本地预览构建产物 |
+| `npm run check:ui-layout` | 构建后运行 Chrome 布局与交互检查，可用 `CHROME_PATH` 指定浏览器路径 |
 
----
+### 从哪里开始改
 
-## Credits & License
+- **场景与配色**：[场景配置](./src/config/scenes.ts) 定义名称、入口和推荐主题。[SceneTheme](./src/scene/SceneTheme.ts) 处理选色和过渡，[主题配置](./src/config/themes.ts) 定义色板与调色参数。
+- **渲染与适配**：[渲染入口](./src/scene/RendererBackend.ts) 选择 [WebGPU](./src/scene/webgpu/WebGPUExperience.ts) 或 [WebGL2](./src/scene/Experience.ts)。两者共用 [画面构图](./src/scene/Viewport.ts) 和 [自适应画质](./src/scene/AdaptiveQuality.ts)。
+- **创作与分享**：[PhotoStore](./src/storage/PhotoStore.ts) 管理本地照片与祝福，[ShareService](./src/storage/ShareService.ts) 生成邀请链接、二维码和海报。
 
-- Concept inspired by [zwxll/galaxy-christmas-tree](https://github.com/zwxll/galaxy-christmas-tree).
-- Built with [Three.js](https://threejs.org/), [Vite](https://vitejs.dev/), [TypeScript](https://www.typescriptlang.org/), and [qrcode](https://github.com/soldair/node-qrcode).
-- Released under the MIT License.
+### 部署自己的剧场
+
+将 `dist/` 中的文件发布到静态站点即可。使用 GitHub Pages 时，选择 GitHub Actions 作为发布来源，推送到 `main` 后由仓库工作流构建并发布。
+
+**部署前请替换或删除 [public/qr/](./public/qr/) 中的原项目二维码。** `group-qr.png` 对应「社区」，`wechat-pay.png` 和 `alipay-pay.png` 对应「赞助」。群码加载成功才显示社区入口，任一收款码加载成功就显示赞助入口。换图后需重新构建；本地开发时需重启开发服务。
+
+## 灵感与致谢
+
+星落剧场从一棵粒子圣诞树开始，后来有了烟花、雪夜和流星雨。
+
+- **圣诞场景灵感**：[zwxll 的 Galaxy Christmas Tree](https://github.com/zwxll/galaxy-christmas-tree)（抖音号 `Vvxxx1223`）。它把粒子圣诞树、照片画廊与节日祝福放进了同一个互动场景。
+- **相关作品**：[ChristmasCard3D](https://christmascard3d.com/) 将立体剪纸贺卡与可旋转的 3D 圣诞树结合。另见 [Three.js Resources 作品页](https://threejsresources.com/showcase/christmascard3d)。
+
+项目使用 [Three.js](https://threejs.org/)、[TypeScript](https://www.typescriptlang.org/)、[Vite](https://vite.dev/) 和 [node-qrcode](https://github.com/soldair/node-qrcode)。字体与图标的许可说明见 [Geist](./public/fonts/GEIST-OFL.txt) 和 [Lucide](./public/fonts/LUCIDE-LICENSE.txt)。
+
+[MIT License](./LICENSE) · © 2026 Innovgame
