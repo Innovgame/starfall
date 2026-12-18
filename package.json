@@ -1,7 +1,7 @@
 {
   "name": "starfall",
   "private": true,
-  "version": "1.0.0",
+  "version": "0.1.0",
   "type": "module",
   "description": "Starfall · 星落剧场 — Cinema-grade interactive 3D festive VFX suite (Galaxy Christmas Tree, Fireworks, Snowfall, Aurora) built with Three.js WebGPU/TSL & WebGL2 HDR.",
   "scripts": {

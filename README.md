@@ -1,65 +1,69 @@
 <h1 align="center">Starfall · 星落剧场</h1>
 
-<p align="center">在浏览器里放一场烟花，把圣诞树变成照片星廊，或将一片星空做成送给朋友的贺卡。</p>
+<p align="center"><strong>English</strong> · <a href="./README.zh-CN.md" lang="zh-CN">简体中文</a></p>
+
+<p align="center">Light up the sky with fireworks, turn a Christmas tree into a photo gallery, or send a greeting written in stars. All four scenes run in your browser.</p>
 
 <p align="center">
-  <a href="https://innovgame.github.io/starfall/"><strong>在线体验</strong></a> ·
-  <a href="./CHANGELOG.md">更新日志</a> ·
-  <a href="./docs/releases/release-workflow.md">版本发布</a> ·
-  <a href="#制作与分享">制作与分享</a> ·
-  <a href="#本地开发">本地开发</a> ·
-  <a href="https://github.com/Innovgame/starfall/issues">反馈问题</a>
+  <a href="https://innovgame.github.io/starfall/"><strong>Open Starfall</strong></a> ·
+  <a href="./CHANGELOG.md">Changelog</a> ·
+  <a href="./docs/releases/release-workflow.md">Release guide</a> ·
+  <a href="#make-and-share-a-card">Make a card</a> ·
+  <a href="#local-development">Local development</a> ·
+  <a href="https://github.com/Innovgame/starfall/issues">Report an issue</a>
 </p>
 
-[![新年烟花：两束金色烟花在宫灯两侧绽放，倒映在湖面上](./docs/images/starfall-newyear.jpg)](https://innovgame.github.io/starfall/?scene=newyear)
+[![Golden drones spell out 2027 above a lake surrounded by fireworks and floating lanterns](./docs/images/starfall-newyear.jpg)](https://innovgame.github.io/starfall/?scene=newyear)
 
-**[新年烟花](https://innovgame.github.io/starfall/?scene=newyear)** 是开场剧目。轻点夜空放一束烟花，或按 `G` 看一轮齐射。点击下方图片，直接进入另一幕。
+**[New Year Fireworks](https://innovgame.github.io/starfall/?scene=newyear)** opens the show. Tap the sky to launch a firework or press `G` for a full salvo. To capture the shot above, press `3`, wait for the drones to form **2027**, then press `P` to save a PNG. Select any image below to open another scene.
 
-| [星穹圣诞](https://innovgame.github.io/starfall/?scene=christmas) | [冬夜雪境](https://innovgame.github.io/starfall/?scene=snow) | [流星雨](https://innovgame.github.io/starfall/?scene=meteor) |
+| [Christmas](https://innovgame.github.io/starfall/?scene=christmas) | [Winter Night](https://innovgame.github.io/starfall/?scene=snow) | [Meteor Shower](https://innovgame.github.io/starfall/?scene=meteor) |
 | :---: | :---: | :---: |
-| [![粉金色光带环绕的粒子圣诞树](./docs/images/starfall-christmas.jpg)](https://innovgame.github.io/starfall/?scene=christmas) | [![极光下的雪松和暖光木屋](./docs/images/starfall-snow.jpg)](https://innovgame.github.io/starfall/?scene=snow) | [![流星掠过银河与湖面](./docs/images/starfall-meteor.jpg)](https://innovgame.github.io/starfall/?scene=meteor) |
-| 在圣诞树与照片星廊之间切换 | 从微雪切到暴雪，点亮极光 | 轻点湖面许愿，召唤火流星 |
+| [![A bright star crowns a Christmas tree wrapped in golden ribbons of light](./docs/images/starfall-christmas.jpg)](https://innovgame.github.io/starfall/?scene=christmas) | [![A cabin glows beneath curtains of turquoise aurora](./docs/images/starfall-snow.jpg)](https://innovgame.github.io/starfall/?scene=snow) | [![Meteors streak over a lakeside pavilion beneath the Milky Way](./docs/images/starfall-meteor.jpg)](https://innovgame.github.io/starfall/?scene=meteor) |
+| Turn the tree into a floating photo gallery. | Change the snowfall and light up the aurora. | Tap the lake to make a wish, or summon a fireball. |
 
-## 制作与分享
+## Make and share a card
 
-1. 打开**创作定制 → 祝福**，填写收件人、寄语和署名。点「预览贺卡」查看效果，再点「保存祝福」。
-2. 在**照片**里最多可添加 25 张图片。进入「星穹圣诞」的星云模式，点选照片即可拉近查看。
-3. 打开**分享**，复制邀请链接、展示二维码，或生成 **1080 × 1920** 的 PNG 海报。
+The controls are in Chinese. Here are the labels to look for:
 
-**分享链接不会发送你的照片。** 链接和二维码包含配色与祝福，照片只保存在当前浏览器中。想让朋友看到某张照片，可以先在星廊中选中它，再导出海报或按 `P` 保存剧照。
+1. Open **创作定制 → 祝福** (Customize → Greeting). Add a recipient, message, and signature. Choose **预览贺卡** to preview your card and **保存祝福** to save it.
+2. Under **照片** (Photos), add up to 25 images. Switch the Christmas scene to nebula mode and select a photo to zoom in.
+3. Open **分享** (Share) to copy an invitation link, show a QR code, or export a **1080 × 1920** PNG poster.
 
-## 观赏与操作
+**Your photos stay in your browser.** Links and QR codes carry the theme and greeting, but no photos. To share a particular photo, select it in the gallery and export a poster or press `P` to save the view.
 
-点击左上角的场景名展开列表。拖动画面调整视角，滚轮或双指捏合缩放。每个场景有一套推荐色，手动选色后，切换场景会沿用你的选择。
+## Controls
 
-新年烟花按宫灯（8 秒）→ 祝福（8 秒）→ 2027（12 秒）→ 英文祝福（8 秒）循环，时长包含变形。点「烟花齐射」从祝福开始，约第 8 秒切向 2027。想直接拍照，点阵型旁的箭头，手机上点底部「烟花齐射」展开面板。选中阵型后停留 15 秒，再选一次可续时。
+Select the scene name at the top left to switch scenes. Drag to change the view and scroll or pinch to zoom. Each scene has a suggested palette. Pick a color yourself and it stays selected across scenes.
 
-想让画面铺满屏幕，点右上角的全屏按钮，再点闭眼图标隐藏界面。轻点画面即可恢复。
+The drone show cycles through a lantern (8 seconds), your greeting (8 seconds), **2027** (12 seconds), and an English greeting (8 seconds). Times include transitions. **烟花齐射** starts with your greeting and switches toward 2027 about eight seconds later. For a specific shot, use the arrow beside the formation name, or tap **烟花齐射** in the bottom bar on mobile. Each manual selection holds for 15 seconds. Select it again to extend the shot.
 
-| 快捷键 | 操作 |
+For an unobstructed view, enter full screen at the top right, then select the closed-eye icon. Tap the scene to bring the controls back.
+
+| Key | Action |
 | --- | --- |
-| `[` / `]` | 上一个 / 下一个场景 |
-| `1` / `2` / `3` / `4` | 新年烟花：直达宫灯、祝福、2027、英文祝福 |
-| `X` / `T` | 切换当前场景的阵型、树与星云、雪量或流星密度 |
-| `G` | 触发当前场景的演出，如烟花齐射或极光爆发 |
-| `Space` / `R` | 开关自动环绕 / 重置视角 |
-| `M` / `N` | 开关音乐 / 下一首 |
-| `I` / `P` | 重播开场 / 保存 PNG 剧照 |
-| `C` / `F` / `H` | 电影模式 / 全屏 / 隐藏或恢复界面 |
+| `[` / `]` | Previous / next scene |
+| `1` / `2` / `3` / `4` | New Year: lantern / greeting / 2027 / English greeting |
+| `X` / `T` | Cycle formations, switch between tree and nebula, or change snow or meteor density |
+| `G` | Trigger the scene’s main event, such as a fireworks salvo or an aurora surge |
+| `Space` / `R` | Toggle camera orbit / reset the view |
+| `M` / `N` | Toggle music / next track |
+| `I` / `P` | Replay the opening / save a PNG |
+| `C` / `F` / `H` | Cinema mode / full screen / hide or show controls |
 
 <details>
-<summary>设备适配与渲染模式</summary>
+<summary>Rendering and display support</summary>
 
-Starfall 优先使用 WebGPU；浏览器不支持或初始化失败时，自动使用 WebGL2 HDR。两种后端共用同一套场景、粒子动画和光效。点击右上角「更多信息」可查看当前模式、版本和构建标识。
+Starfall tries WebGPU first and falls back to WebGL2 HDR if WebGPU is unavailable or fails to initialize. Both backends share scenes, particle animations, and lighting. Open **更多信息** (More info) at the top right to check the renderer, app version, and build ID.
 
-- **画质**：启动时按设备能力分配粒子数量。播放时根据持续帧率调整渲染分辨率、粒子密度和光效精度，不重启演出。
-- **构图**：窗口尺寸、方向或像素密度变化时自动调整。宽高比达到 2.1 时使用超宽构图；达到 2.75 且高度至少为 480 CSS 像素时，主景偏左，右侧显示可收起的副驾互动卡。相同比例的单块超宽屏也会触发这一布局。
+- **Quality:** Starfall sets an initial particle budget for your device, then adjusts resolution, particle density, and lighting quality based on sustained frame rate without restarting the show.
+- **Framing:** The view responds to changes in size, orientation, and pixel density. An aspect ratio of 2.1 or wider activates ultrawide framing. At 2.75 or wider and at least 480 CSS pixels tall, the scene moves left and a collapsible passenger panel appears on the right. A single ultrawide display can also trigger this layout.
 
 </details>
 
-## 本地开发
+## Local development
 
-使用 Node.js 22 和 npm，与 [GitHub Pages 构建环境](./.github/workflows/deploy.yml) 保持一致。
+Use Node.js 22.18+ and npm, as in the [GitHub Pages workflow](./.github/workflows/deploy.yml).
 
 ```bash
 git clone https://github.com/Innovgame/starfall.git
@@ -68,40 +72,40 @@ npm ci
 npm run dev
 ```
 
-打开终端输出的本地地址。可在地址末尾加上 `?scene=meteor` 等参数，直接调试指定场景。
+Open the local URL printed in the terminal. Append `?scene=meteor`, for example, to start in the meteor shower.
 
-| 命令 | 用途 |
+| Command | Purpose |
 | --- | --- |
-| `npm run check:release` | 核对版本、锁文件和更新日志，运行发版规则测试 |
-| `npm run release:notes` | 预览本版发布说明，不创建标签或上传文件 |
-| `npm run typecheck` | 检查 TypeScript 类型 |
-| `npm run check:newyear` | 检查跨年阵型轮播、手动续时与烟花齐射时序 |
-| `npm run check:dls` | 检查界面样式与图标规范 |
-| `npm run build` | 检查类型并构建到 `dist/` |
-| `npm run preview` | 在本地预览构建产物 |
-| `npm run check:ui-layout` | 构建后运行 Chrome 布局与交互检查，可用 `CHROME_PATH` 指定浏览器路径 |
+| `npm run check:release` | Test release rules and check the version, lockfile, and changelog |
+| `npm run release:notes` | Preview the release notes without tagging or uploading anything |
+| `npm run typecheck` | Check TypeScript types |
+| `npm run check:newyear` | Check formation timing, manual extensions, and salvo transitions |
+| `npm run check:dls` | Check interface styles and icons |
+| `npm run build` | Check types and build the site into `dist/` |
+| `npm run preview` | Serve the production build locally |
+| `npm run check:ui-layout` | Run layout and interaction checks in Chrome after building. Set `CHROME_PATH` to select a browser executable. |
 
-### 从哪里开始改
+### Where to start
 
-- **场景与配色**：[场景配置](./src/config/scenes.ts) 定义名称、入口和推荐主题。[SceneTheme](./src/scene/SceneTheme.ts) 处理选色和过渡，[主题配置](./src/config/themes.ts) 定义色板与调色参数。
-- **渲染与适配**：[渲染入口](./src/scene/RendererBackend.ts) 通过 Three.js WebGPURenderer 选择 WebGPU 或 WebGL2 后端。[共享场景](./src/scene/webgpu/WebGPUSceneNodes.ts) 按首次访问构建，使用统一的 [画面构图](./src/scene/Viewport.ts) 和 [自适应画质](./src/scene/AdaptiveQuality.ts)。
-- **创作与分享**：[PhotoStore](./src/storage/PhotoStore.ts) 管理本地照片与祝福，[ShareService](./src/storage/ShareService.ts) 生成邀请链接、二维码和海报。
+- **Scenes and colors:** [Scene definitions](./src/config/scenes.ts) specify names, entry points, and recommended themes. [SceneTheme](./src/scene/SceneTheme.ts) handles selection and transitions using the [palette settings](./src/config/themes.ts).
+- **Rendering and layout:** [RendererBackend](./src/scene/RendererBackend.ts) selects a Three.js WebGPURenderer backend. [Shared scene nodes](./src/scene/webgpu/WebGPUSceneNodes.ts) load on first visit and share [viewport framing](./src/scene/Viewport.ts) and [adaptive quality](./src/scene/AdaptiveQuality.ts).
+- **Cards and sharing:** [PhotoStore](./src/storage/PhotoStore.ts) manages local photos and greetings. [ShareService](./src/storage/ShareService.ts) generates links, QR codes, and posters.
 
-### 部署自己的剧场
+### Host your own copy
 
-将 `dist/` 中的文件发布到静态站点即可。使用 GitHub Pages 时，选择 GitHub Actions 作为发布来源，推送到 `main` 后由仓库工作流构建并发布。
+**Replace or remove the original QR codes in [public/qr/](./public/qr/) before deploying.** `group-qr.png` controls the community link. The support panel appears when either `wechat-pay.png` or `alipay-pay.png` loads. Rebuild after replacing files, or restart the dev server when working locally.
 
-每次成功构建都会生成可下载的 `Starfall-AxureShow` 完整站点包。只有在主分支手动运行发布流程并填写目标版本时，才会在 Pages 部署验证后创建版本标签和带 ZIP 的 GitHub Release。详见[发布流程](./docs/releases/release-workflow.md)。
+Publish the contents of `dist/` to a static host. For GitHub Pages, set the publishing source to GitHub Actions. Pushes to `main` build and deploy the site.
 
-**部署前请替换或删除 [public/qr/](./public/qr/) 中的原项目二维码。** `group-qr.png` 对应「社区」，`wechat-pay.png` 和 `alipay-pay.png` 对应「赞助」。群码加载成功才显示社区入口，任一收款码加载成功就显示赞助入口。换图后需重新构建；本地开发时需重启开发服务。
+Each successful workflow build provides a downloadable `Starfall-AxureShow` ZIP. To publish a tagged GitHub Release with the same ZIP, manually run the workflow on `main` and specify the target version. The workflow verifies the Pages deployment before tagging. See the [release guide](./docs/releases/release-workflow.md) (in Chinese).
 
-## 灵感与致谢
+## Inspiration and credits
 
-星落剧场从一棵粒子圣诞树开始，后来有了烟花、雪夜和流星雨。
+Starfall started with a Christmas tree made of particles. Fireworks, snowy nights, and meteor showers followed.
 
-- **圣诞场景灵感**：[zwxll 的 Galaxy Christmas Tree](https://github.com/zwxll/galaxy-christmas-tree)（抖音号 `Vvxxx1223`）。它把粒子圣诞树、照片画廊与节日祝福放进了同一个互动场景。
-- **相关作品**：[ChristmasCard3D](https://christmascard3d.com/) 将立体剪纸贺卡与可旋转的 3D 圣诞树结合。另见 [Three.js Resources 作品页](https://threejsresources.com/showcase/christmascard3d)。
+- **Christmas scene:** [Galaxy Christmas Tree by zwxll](https://github.com/zwxll/galaxy-christmas-tree) (Douyin: `Vvxxx1223`) inspired the combination of a particle tree, a photo gallery, and holiday greetings.
+- **Related work:** [ChristmasCard3D](https://christmascard3d.com/) combines a pop-up paper card with a rotating 3D Christmas tree. See also the [Three.js Resources showcase](https://threejsresources.com/showcase/christmascard3d).
 
-项目使用 [Three.js](https://threejs.org/)、[TypeScript](https://www.typescriptlang.org/)、[Vite](https://vite.dev/) 和 [node-qrcode](https://github.com/soldair/node-qrcode)。字体与图标的许可说明见 [Geist](./public/fonts/GEIST-OFL.txt) 和 [Lucide](./public/fonts/LUCIDE-LICENSE.txt)。
+Built with [Three.js](https://threejs.org/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/), and [node-qrcode](https://github.com/soldair/node-qrcode). See the licenses for [Geist](./public/fonts/GEIST-OFL.txt) and [Lucide](./public/fonts/LUCIDE-LICENSE.txt).
 
 [MIT License](./LICENSE) · © 2026 Innovgame

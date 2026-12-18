@@ -15,7 +15,7 @@
 
 ## 2. 准备候选
 
-1. 首次正式发布可沿用已核实的当前包版本。此后，修复递增补丁版本，兼容功能递增次版本，不兼容变更递增主版本。用 `npm version patch --no-git-tag-version`（或 `minor`、`major`）同步包和锁文件。不要在源码里另写版本号。
+1. 首个正式版本从 `0.1.0` 开始。`0.x` 阶段修复递增补丁版本，新功能或不兼容变更递增次版本并注明迁移方式。进入稳定版后，不兼容变更递增主版本。用 `npm version patch --no-git-tag-version`（或 `minor`、`major`）同步包和锁文件。不要在源码里另写版本号。
 2. 用 Node.js 22.18+ 和 npm 验证下列命令。Chrome 检查需安装 Google Chrome，必要时指定 `CHROME_PATH`。
 
    ```sh
@@ -32,7 +32,7 @@
 
 ## 3. 正式发布
 
-在 **Actions → Deploy to GitHub Pages → Run workflow** 选择 `main`，填写纯数字版本（例如 `1.0.0`，不含 `v`）。旧的 `publish_zip` 开关已由 `release_version` 替代。也可以从干净的、与远端同步的 `main` 执行：
+在 **Actions → Deploy to GitHub Pages → Run workflow** 选择 `main`，填写纯数字版本（例如 `0.1.0`，不含 `v`）。旧的 `publish_zip` 开关已由 `release_version` 替代。也可以从干净的、与远端同步的 `main` 执行：
 
 ```sh
 gh workflow run deploy.yml --ref main -f release_version="$(node -p 'require("./package.json").version')"
