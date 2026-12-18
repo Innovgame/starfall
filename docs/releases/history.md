@@ -2,6 +2,10 @@
 
 这里区分站点部署和正式版本。后续发布按[模板](release-record.template.md)记录，并在本页按时间倒序补充链接。
 
+## 2026-12-18 · [0.1.0 正式版](0.1.0.md)
+
+[GitHub Release](https://github.com/Innovgame/starfall/releases/tag/v0.1.0) · [完整站点 ZIP](https://github.com/Innovgame/starfall/releases/download/v0.1.0/Starfall-AxureShow.zip) · 发布提交 `5939b57`。
+
 ## 2026-12-18 · 首次整理前的部署基线
 
 | 交付 | 提交 | 核验结果 |
