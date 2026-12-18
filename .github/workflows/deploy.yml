@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_zip:
+        description: Publish the full site ZIP to GitHub Releases
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -33,6 +38,37 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist
+      - name: Save the full site ZIP for download
+        id: site
+        uses: actions/upload-artifact@v4
+        with:
+          name: Starfall-AxureShow
+          path: dist/
+          include-hidden-files: true
+          if-no-files-found: error
+    outputs:
+      site_id: ${{ steps.site.outputs.artifact-id }}
+
+  release:
+    if: inputs.publish_zip && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish the same ZIP as a release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ARTIFACT_ID: ${{ needs.build.outputs.site_id }}
+        run: |
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID/zip" > Starfall-AxureShow.zip
+          unzip -tq Starfall-AxureShow.zip
+          unzip -p Starfall-AxureShow.zip index.html > /dev/null
+          gh release create "site-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" Starfall-AxureShow.zip \
+            --target "$GITHUB_SHA" --title "Starfall · 完整部署包 ${GITHUB_SHA:0:7}" \
+            --notes '下载 Starfall-AxureShow.zip 即可上传至 AxureShow。压缩包根目录为 index.html，包含完整的生产构建。'
 
   deploy:
     environment:
