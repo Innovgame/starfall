@@ -1,10 +1,10 @@
+import { data, seeds, particleRows, seedRows, sprites, starlight } from './ParticleNodes';
 import * as THREE from 'three/webgpu';
 import {
-  abs, atan, cameraPosition, clamp, cos, dot, exp, float, fract, instancedBufferAttribute,
-  length, max, min, mix, modelViewMatrix, mx_fractal_noise_float, normalView,
+  abs, atan, cameraPosition, clamp, cos, dot, exp, float, fract, instanceIndex, instancedBufferAttribute,
+  length, min, mix, modelViewMatrix, mx_fractal_noise_float, normalView,
   positionLocal, positionViewDirection, positionWorld, pow, reference,
   sin, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4,
-  type ShaderNodeObject,
 } from 'three/tsl';
 import { createCinemaOptics } from './WebGPUCinemaOptics';
 import type { QualityPreset, ThemeColorSet, PhotoItem, SceneId } from '../../types';
@@ -17,56 +17,20 @@ import { createNewYearGala, type HarborGalaController } from './WebGPUNewYearGal
 import { createWinterSnowSanctuary, type WinterSnowController } from './WebGPUWinterSnow';
 import { createPerseidMeteorShower, type MeteorShowerController } from './WebGPUMeteorShower';
 
-type Expr = ShaderNodeObject<THREE.Node>;
+type Expr = THREE.Node<'float'>;
 const tau = Math.PI * 2;
 const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
 const pulse = (phase: Expr) => sin(phase).mul(.5).add(.5);
 const gaussian = (x: Expr) => exp(x.mul(x).negate());
-const turn = (p: Expr, a: Expr) => vec3(
+const turn = (p: THREE.Node<'vec3'>, a: Expr) => vec3(
   p.x.mul(cos(a)).sub(p.z.mul(sin(a))), p.y, p.x.mul(sin(a)).add(p.z.mul(cos(a)))
 );
 const polar = (a: Expr, r: Expr, y: Expr) => vec3(cos(a).mul(r), y, sin(a).mul(r));
 const fresnel = () => pow(clamp(abs(dot(normalView, positionViewDirection))).oneMinus(), 2.5);
-const data = (array: THREE.TypedArray, size: number) =>
-  instancedBufferAttribute(new THREE.InstancedBufferAttribute(array, size));
-function seeds(count: number) {
-  const values = new Float32Array(count * 4);
-  for (let i = 0; i < values.length; i++) values[i] = Math.random();
-  return data(values, 4);
-}
-
-// Each batch owns its quad so disposing it also releases its node attributes in r174.
-function sprites(name: string, count: number, position: Expr, size: Expr, color: Expr, shape: Expr) {
-  const material = new THREE.SpriteNodeMaterial(additive);
-  material.positionNode = position;
-  material.scaleNode = size;
-  material.colorNode = varying(color).mul(shape);
-  const sprite = Object.assign(new THREE.Sprite(material), { count, material });
-  sprite.geometry = sprite.geometry.clone();
-  sprite.name = name;
-  sprite.frustumCulled = false;
-  return sprite;
-}
-
-function starlight(diamond: Expr = float(0), blur: Expr = float(0)) {
-  const p = abs(uv().mul(2).sub(1));
-  const r2 = dot(p, p);
-  const halo = exp(r2.mul(-5.2)).mul(.22).add(exp(r2.mul(-22)).mul(.96));
-  // Primary 4-point + delicate 45-degree secondary diffraction spikes on bright diamond stars
-  const raysMain = exp(min(p.x, p.y).mul(-38)).mul(pow(max(p.x, p.y).oneMinus().max(0), 2));
-  const d1 = abs(p.x.sub(p.y)).mul(0.7071);
-  const d2 = p.x.add(p.y).mul(0.7071);
-  const raysDiag = exp(d1.mul(-42)).mul(pow(d2.oneMinus().max(0), 2.4)).mul(0.38);
-  const core = smoothstep(.035, .25, p.x.add(p.y)).oneMinus();
-  const star = mix(halo, halo.mul(.34).add(core).add(raysMain.mul(.86)).add(raysDiag), diamond);
-  // Real optical aperture bokeh disc with crisp Fresnel rim highlight
-  const disc = smoothstep(.56, .96, r2).oneMinus().mul(0.78).add(gaussian(r2.sub(.80).mul(11)).mul(.62));
-  return mix(star, disc.mul(.16), blur);
-}
 
 function controls(colors: ThemeColorSet) {
   return {
-    transition: uniform(0), surge: uniform(0),
+    detail: { fraction: 1 }, transition: uniform(0), surge: uniform(0),
     uMetFlashPos: Array.from({ length: 4 }, () => uniform(new THREE.Vector3())),
     uMetFlashColor: Array.from({ length: 4 }, () => uniform(new THREE.Color(0))),
     wishes: Array.from({ length: 6 }, () => uniform(new THREE.Vector4(0, 0, 0, -100))),
@@ -89,8 +53,6 @@ function tree(preset: QualityPreset, u: Controls) {
   const count = { low: 90000, medium: 110000, high: 135000, ultra: 160000 }[preset.id];
   const geometry = buildTree(count, 'flat');
   const attr = (key: string) => geometry.getAttribute(key).array;
-  const branches = data(attr('aTreePos'), 3);
-  const galaxy = data(attr('aNebulaPos'), 3);
   const info = new Float32Array(count * 4);
   for (const [j, key] of ['aRandom', 'aSize', 'aRole', 'aPhase'].entries()) {
     const a = attr(key);
@@ -103,10 +65,13 @@ function tree(preset: QualityPreset, u: Controls) {
     shape[i * 4] = height[i];
     for (let j = 0; j < 3; j++) shape[i * 4 + j + 1] = profile[i * 3 + j] / 255;
   }
-  const coords = data(shape, 4);
+  const batch = particleRows(count, 4, info, u.detail);
+  const branches = batch.field(0, attr('aTreePos'), 3).xyz;
+  const galaxy = batch.field(1, attr('aNebulaPos'), 3).xyz;
+  const coords = batch.field(2, shape, 4);
   const h = coords.x, reach = coords.y, ridge = coords.z, radius = coords.w;
   geometry.dispose();
-  const packed = data(info, 4);
+  const packed = batch.field(3, info, 4);
   const rnd = packed.x, size = packed.y, role = packed.z, phase = packed.w;
   const mask = (id: number) => abs(role.sub(id)).oneMinus().max(0);
   const core = mask(1), tinsel = mask(2), diamond = mask(3), dust = mask(4);
@@ -138,7 +103,7 @@ function tree(preset: QualityPreset, u: Controls) {
   const face = dot(branches.xz, cameraPosition.xz).div(length(branches.xz).mul(length(cameraPosition.xz)).max(.01));
   const front = smoothstep(-.72, .72, face);
   const champagne = mix(secondary, star, .36);
-  const root = primary.mul(vec3(.36, .42, .64)).add(vec3(.008, .014, .055));
+  const root = primary.rgb.mul(vec3(.36, .42, .64)).add(vec3(.008, .014, .055));
   let tint = mix(root, primary, smoothstep(.14, .68, reach));
   tint = mix(tint, champagne, tip.mul(rnd.mul(.46).add(.12)));
   const rise = pow(pulse(h.mul(23).sub(time.mul(1.7))), 5);
@@ -168,7 +133,7 @@ function tree(preset: QualityPreset, u: Controls) {
     .mul(sin(wave.mul(1.4)).mul(.18).add(1)).mul(morph.mul(1.35).add(1)).mul(.61 * (100000 / count) ** .75)
     .mul(rising).mul(mix(.045, 1, flight)).mul(smoothstep(.5, 4, d))
     .mul(min(1, pow(diameter.div(pixel.mul(1.8)), 2))).div(blur.mul(1.8).add(1));
-  return sprites('Conifer • spiral nebula', count, pos, scale, glow, starlight(varying(diamond), varying(blur.mul(.72))));
+  return sprites('Conifer • spiral nebula', batch, pos, scale, glow, starlight(varying(diamond), varying(blur.mul(.72))));
 }
 
 function ribbons(group: THREE.Object3D, preset: QualityPreset, u: Controls) {
@@ -183,7 +148,7 @@ function ribbons(group: THREE.Object3D, preset: QualityPreset, u: Controls) {
       const y = h.mul(11.8).sub(5.6).add(spread.mul(cos(twist))).add(sin(h.mul(29).add(time).add(side)).mul(.12));
       return polar(a, r.mul(morph.mul(1.15).add(1)), y);
     };
-    const facing = (p: Expr) => smoothstep(-.64, .46,
+    const facing = (p: THREE.Node<'vec3'>) => smoothstep(-.64, .46,
       dot(p.xz, cameraPosition.xz).div(length(p.xz).mul(length(cameraPosition.xz)).max(.01)));
     const reveal = (h: Expr) => smoothstep(.15, .26, intro.sub(h.mul(.53))).mul(smoothstep(.05, .91, morph).oneMinus());
     const h = uv().x, w = uv().y.mul(2).sub(1);
@@ -202,14 +167,14 @@ function ribbons(group: THREE.Object3D, preset: QualityPreset, u: Controls) {
     const band = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 512, 1), silk);
     band.frustumCulled = false;
     const count = preset.ribbonParticles / 2;
-    const seed = seeds(count);
+    const { seed, batch } = seedRows(count);
     const lift = fract(seed.x.add(time.mul(seed.y.mul(.011).add(.016))));
     const phase = seed.y.mul(512).add(time);
     const offset = vec3(sin(phase), cos(phase), sin(seed.x.mul(293))).mul(pow(seed.y, 3).mul(.35).add(.065));
     const center = path(lift, float(0));
     const dust = tint.mul(pow(pulse(phase.mul(2.1)), 8).mul(.78).add(.06)).mul(reveal(lift)).mul(facing(center).mul(.76).add(.24))
       .mul(7000 / count).mul(smoothstep(0, .075, min(lift, lift.oneMinus())));
-    group.add(band, sprites('Ribbon sparks', count, center.add(offset), seed.z.mul(.065).add(.04), dust, starlight()));
+    group.add(band, sprites('Ribbon sparks', batch, center.add(offset), seed.z.mul(.065).add(.04), dust, starlight()));
   }
 }
 
@@ -334,23 +299,22 @@ function sky(group: THREE.Object3D, u: Controls) {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 48, 24), dome);
   sky.renderOrder = -100;
   group.add(sky);
-  for (let i = 0; i < 3; i++) {
-    const curtain = new THREE.MeshBasicNodeMaterial({ ...additive, side: THREE.BackSide });
-    const a = uv().x.mul(tau).add(i * 2.3);
-    const stream = a.mul(6).add(time.mul(.16)).add(sin(a.mul(11).sub(time.mul(.23))).mul(.47));
-    const h = uv().y;
-    const fold = sin(stream).mul(3.1).add(sin(a.mul(13).add(time.mul(.3))).mul(1.2));
-    const distance = float(46 + i * 9).add(fold).mul(wideSpan.mul(.21).add(.79));
-    curtain.positionNode = polar(a, distance, h.mul(23).add(fold).add(i * 2 - 1.5));
-    const threads = pulse(a.mul(240).add(sin(stream).mul(12)).add(h.mul(3))).mul(.38).add(.62);
-    curtain.colorNode = mix(u.auroraA, u.auroraB, pulse(stream.mul(.5).add(h.mul(5))));
-    curtain.opacityNode = threads.mul(smoothstep(0, .12, h)).mul(exp(h.mul(-4.4)))
-      .mul(smoothstep(.7, 1, h).oneMinus()).mul(pulse(stream).mul(.09).add(.025));
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 320, 4, true), curtain);
-    mesh.frustumCulled = false;
-    mesh.renderOrder = -20;
-    group.add(mesh);
-  }
+  const layer = varying(float(instanceIndex));
+  const curtain = new THREE.MeshBasicNodeMaterial({ ...additive, side: THREE.BackSide });
+  const a = uv().x.mul(tau).add(layer.mul(2.3));
+  const stream = a.mul(6).add(time.mul(.16)).add(sin(a.mul(11).sub(time.mul(.23))).mul(.47));
+  const h = uv().y;
+  const fold = sin(stream).mul(3.1).add(sin(a.mul(13).add(time.mul(.3))).mul(1.2));
+  const distance = layer.mul(9).add(46).add(fold).mul(wideSpan.mul(.21).add(.79));
+  curtain.positionNode = polar(a, distance, h.mul(23).add(fold).add(layer.mul(2).sub(1.5)));
+  const threads = pulse(a.mul(240).add(sin(stream).mul(12)).add(h.mul(3))).mul(.38).add(.62);
+  curtain.colorNode = mix(u.auroraA, u.auroraB, pulse(stream.mul(.5).add(h.mul(5))));
+  curtain.opacityNode = threads.mul(smoothstep(0, .12, h)).mul(exp(h.mul(-4.4)))
+    .mul(smoothstep(.7, 1, h).oneMinus()).mul(pulse(stream).mul(.09).add(.025));
+  const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 320, 4, true), curtain, 3);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -20;
+  group.add(mesh);
 }
 
 function frozenLake(group: THREE.Object3D, preset: QualityPreset, u: Controls) {
@@ -387,7 +351,7 @@ function frozenLake(group: THREE.Object3D, preset: QualityPreset, u: Controls) {
   lake.position.y = -6.05;
   lake.renderOrder = -10;
   group.add(lake);
-  const seed = seeds(preset.galaxyParticles);
+  const { seed, batch } = seedRows(preset.galaxyParticles);
   const poolR = pow(seed.x, 1.55).mul(15).add(.45);
   const a = seed.y.mul(4).floor().mul(tau / 4).add(poolR.mul(.85)).add(seed.z.mul(1.22))
     .add(time.mul(.85).div(poolR.add(.85)));
@@ -395,7 +359,7 @@ function frozenLake(group: THREE.Object3D, preset: QualityPreset, u: Controls) {
   const shine = pow(pulse(seed.z.mul(92).add(time.mul(2))), 6).mul(.65).add(.16);
   const glow = mix(u.galaxyBase, star, seed.w).mul(shine).mul(smoothstep(4, 16, poolR).oneMinus())
     .mul(morph.oneMinus()).mul(19000 / preset.galaxyParticles).mul(wideSpan);
-  group.add(sprites('Four-arm pool', preset.galaxyParticles, poolPos, seed.w.mul(.092).add(.04), glow, starlight()));
+  group.add(sprites('Four-arm pool', batch, poolPos, seed.w.mul(.092).add(.04), glow, starlight()));
   const soft = exp(dot(uv().sub(.5), uv().sub(.5)).mul(-20));
   // Repurpose the pool's light at the end of the transition as a diffuse galactic nucleus.
   const nucleus = smoothstep(.46, .99, morph).mul(u.beat.mul(.24).add(1));
@@ -412,13 +376,13 @@ function frozenLake(group: THREE.Object3D, preset: QualityPreset, u: Controls) {
 
 function atmosphere(group: THREE.Object3D, stars: THREE.Group, preset: QualityPreset, u: Controls) {
   const { time, wideSpan, star, accent } = u;
-  const seed = seeds(preset.starfieldCount);
+  const { seed, batch } = seedRows(preset.starfieldCount);
   const theta = seed.y.mul(Math.PI);
   const pos = polar(seed.x.mul(tau), sin(theta), cos(theta)).mul(seed.z.mul(42).add(65));
   const twinkle = pulse(seed.y.mul(977).add(time.mul(1.6))).mul(.7).add(.3);
   const glow = mix(vec3(.55, .75, 1), star, seed.z).mul(twinkle).mul(seed.w.mul(1.4).add(.25));
-  stars.add(sprites('Deep stars', preset.starfieldCount, pos, seed.w.mul(.38).add(.17), glow, starlight()));
-  const snow = seeds(preset.snowParticles);
+  stars.add(sprites('Deep stars', batch, pos, seed.w.mul(.38).add(.17), glow, starlight()));
+  const { seed: snow, batch: snowBatch } = seedRows(preset.snowParticles);
   const wind = time.mul(.37).add(snow.w.mul(42));
   const snowY = fract(snow.y.sub(time.mul(snow.z.mul(.039).add(.018)))).mul(28).sub(7);
   const flakes = polar(snow.x.mul(tau), snow.z.sqrt().mul(33).mul(wideSpan.sqrt()), snowY)
@@ -428,7 +392,7 @@ function atmosphere(group: THREE.Object3D, stars: THREE.Group, preset: QualityPr
   const scale = snow.w.mul(.089).add(.048).mul(blur.mul(2.4).add(1)).min(depth.max(.1).mul(.068));
   const light = mix(vec3(.75, .84, 1), accent, snow.x).mul(pulse(wind).mul(.45).add(.35))
     .mul(smoothstep(.8, 3, depth)).mul(smoothstep(-6.2, -4.8, snowY)).mul(blur.mul(-.62).add(1));
-  group.add(sprites('Bokeh snow', preset.snowParticles, flakes, scale, light, starlight(float(0), varying(blur))));
+  group.add(sprites('Bokeh snow', snowBatch, flakes, scale, light, starlight(float(0), varying(blur))));
   // Stagger short trails around the sky, keeping each wake on its head's trajectory.
   const trail = new Float32Array(8 * 72 * 2);
   for (let i = 0; i < 576; i++) { trail[2*i] = Math.floor(i / 72); trail[2*i+1] = (i % 72) / 72; }
@@ -489,16 +453,16 @@ function adaptMeshes(group: THREE.Object3D, u: Controls) {
 // attached to the GPU scene. Forward changed versions without copying the pool.
 function pool(geometry: THREE.BufferGeometry, u: Controls) {
   const bindings: Array<{ src: THREE.BufferAttribute; dst: THREE.InstancedBufferAttribute; version: number }> = [];
-  function bind(name: string) {
+  function bind<T extends 'float' | 'vec3'>(name: string, type: T) {
     const src = geometry.getAttribute(name) as THREE.BufferAttribute;
     const dst = new THREE.InstancedBufferAttribute(src.array, src.itemSize);
     bindings.push({ src, dst, version: -1 });
-    return instancedBufferAttribute(dst);
+    return instancedBufferAttribute(dst, type);
   }
   const formation = geometry.hasAttribute('aAlpha');
   const lifeKey = formation ? 'aAlpha' : 'aLife';
-  const life = bind(lifeKey), pos = bind('position'), size = bind('aSize'), color = bind('aColor');
-  const seed = bind('aSeed');
+  const life = bind(lifeKey, 'float'), pos = bind('position', 'vec3'), size = bind('aSize', 'float'), color = bind('aColor', 'vec3');
+  const seed = bind('aSeed', 'float');
   const flicker = pulse(u.time.mul(formation ? 9.5 : 22).add(seed.mul(52))).mul(.4).add(.6);
   const fade = formation ? life : smoothstep(0, .32, life);
   const heat = formation ? color : mix(color, vec3(1, .97, .88), life.mul(life).mul(.4));
@@ -519,13 +483,15 @@ function pool(geometry: THREE.BufferGeometry, u: Controls) {
 }
 
 function release(group: THREE.Object3D) {
+  const geometries = new Set<THREE.BufferGeometry>();
   group.traverse(obj => {
     if (obj instanceof THREE.Mesh || obj instanceof THREE.Sprite) {
-      obj.geometry.dispose();
+      geometries.add(obj.geometry);
       obj.material.dispose();
       if (obj instanceof THREE.InstancedMesh) obj.dispose();
     }
   });
+  for (const geometry of geometries) geometry.dispose();
   group.clear();
 }
 
@@ -536,8 +502,8 @@ function optics(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THRE
 export class WebGPUSceneNodes {
   readonly scene = new THREE.Scene();
   readonly gallery: PhotoGallery;
-  readonly fireworks: FireworksShow;
-  readonly sparks = new SparkBurst();
+  fireworks!: FireworksShow;
+  sparks!: SparkBurst;
   readonly u: Controls;
   private readonly post: ReturnType<typeof optics>;
   private readonly christmasGroup = new THREE.Group();
@@ -552,42 +518,37 @@ export class WebGPUSceneNodes {
   private readonly batches = new THREE.Group();
   private readonly rings = new THREE.Group();
   private readonly pools: ReturnType<typeof pool>[] = [];
-  private readonly updateStar: ReturnType<typeof bethlehem>;
+  private updateStar!: ReturnType<typeof bethlehem>;
 
   constructor(renderer: THREE.WebGPURenderer, private camera: THREE.PerspectiveCamera,
-    private colors: ThemeColorSet, preset: QualityPreset, private sound: SoundEngineAPI, private callbacks: ExperienceCallbacks) {
+    private colors: ThemeColorSet, private preset: QualityPreset, private sound: SoundEngineAPI, private callbacks: ExperienceCallbacks) {
     this.u = controls(colors);
     this.gallery = new PhotoGallery(photo => {
       callbacks.onFocusedPhotoChange?.(photo);
       if (photo) sound.playPhotoFlip(true);
     });
     adaptMeshes(this.gallery.group, this.u);
-    this.fireworks = new FireworksShow(preset, sound, callbacks.onFireworksStateChange);
-    adaptMeshes(this.sparks.group, this.u);
-    this.newYearGroup.visible = false;
-    this.snowGroup.visible = this.meteorGroup.visible = false;
     this.scene.add(this.christmasGroup, this.newYearGroup, this.festiveSky, this.snowGroup, this.meteorGroup);
+    this.post = optics(renderer, this.scene, camera, this.u);
+  }
+
+  private buildChristmas() {
+    const { preset, sound, callbacks } = this;
+    this.fireworks = new FireworksShow(preset, sound, callbacks.onFireworksStateChange);
+    this.sparks = new SparkBurst();
+    adaptMeshes(this.sparks.group, this.u);
     this.festiveSky.add(this.stars);
     this.christmasGroup.add(this.batches, this.gallery.group, this.rings);
     // The spark controller retains references to the rings and owns their disposal.
     for (const obj of [...this.sparks.group.children]) if (obj instanceof THREE.Mesh) this.rings.add(obj);
     sky(this.festiveSky, this.u);
     this.updateStar = bethlehem(this.christmasGroup, this.u);
-    this.post = optics(renderer, this.scene, camera, this.u);
-    this.build(preset);
-  }
-
-  private build(preset: QualityPreset) {
     this.batches.add(tree(preset, this.u));
     ribbons(this.batches, preset, this.u);
     garlands(this.batches, this.u);
     ornaments(this.batches, preset, this.u);
     frozenLake(this.batches, preset, this.u);
     atmosphere(this.batches, this.stars, preset, this.u);
-    this.meteor = createPerseidMeteorShower(this.meteorGroup, preset, this.u, this.sound);
-    this.snow = createWinterSnowSanctuary(this.snowGroup, preset, this.u, this.sound);
-    this.gala = createNewYearGala(this.newYearGroup, this.u, preset, this.sound, this.callbacks.onFireworksStateChange);
-    if (this.newYearGroup.visible) this.gala.opening();
     for (const source of [this.sparks.group, this.fireworks.group]) {
       for (const obj of source.children) {
         if (!(obj instanceof THREE.Points)) continue;
@@ -599,6 +560,12 @@ export class WebGPUSceneNodes {
   }
 
   setScene(scene: SceneId) {
+    // Keep visited stages for replays, but only build the requested stage on startup.
+    const { preset, sound, u } = this;
+    if (scene === 'christmas' && !this.fireworks) this.buildChristmas();
+    if (scene === 'meteor') this.meteor ??= createPerseidMeteorShower(this.meteorGroup, preset, u, sound);
+    if (scene === 'snow') this.snow ??= createWinterSnowSanctuary(this.snowGroup, preset, u, sound);
+    if (scene === 'newyear') this.gala ??= createNewYearGala(this.newYearGroup, u, preset, sound, this.callbacks.onFireworksStateChange);
     this.newYearGroup.visible = scene === 'newyear';
     this.christmasGroup.visible = scene === 'christmas';
     this.festiveSky.visible = this.christmasGroup.visible;
@@ -648,12 +615,12 @@ export class WebGPUSceneNodes {
   render() { this.post.render(); }
 
   dispose() {
-    this.gala.stopShow();
+    this.gala?.stopShow();
     this.post.dispose();
     this.gallery.dispose();
-    this.fireworks.dispose();
+    this.fireworks?.dispose();
     this.rings.clear();
-    this.sparks.dispose();
+    this.sparks?.dispose();
     this.pools.length = 0;
     release(this.scene);
   }

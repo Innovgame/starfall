@@ -1,37 +1,37 @@
+import { particleRows, seeds, seedRows, sprites, starlight, type ParticleBudget } from './ParticleNodes';
 import * as THREE from 'three/webgpu';
 import {
-  abs, atan, cameraPosition, clamp, cos, dot, exp, float, fract, instancedBufferAttribute,
-  length, max, min, mix, modelViewMatrix, mx_fractal_noise_float, positionWorld,
+  abs, atan, cameraPosition, clamp, cos, dot, exp, float, fract,
+  length, min, mix, modelViewMatrix, mx_fractal_noise_float, positionWorld,
   pow, sin, smoothstep, sqrt, uniform, uv, varying, vec2, vec3, vec4,
-  type ShaderNodeObject,
 } from 'three/tsl';
 import type { SoundEngineAPI } from '../../contracts';
 import type { QualityPreset } from '../../types';
 
-type Expr = ShaderNodeObject<THREE.Node>;
-type UniformNode<T> = ReturnType<typeof uniform<T>>;
+type Expr = THREE.Node<'float'>;
 
 export interface WinterSnowControls {
-  time: UniformNode<number>;
-  intro: UniformNode<number>;
-  surge: UniformNode<number>;
-  wideSpan: UniformNode<number>;
-  worldPerPixel: UniformNode<number>;
-  flash: UniformNode<number>;
-  shock: UniformNode<number>;
-  shimmer: UniformNode<number>;
-  pointer: UniformNode<THREE.Vector3>;
-  bass: UniformNode<number>;
-  beat: UniformNode<number>;
-  energy: UniformNode<number>;
-  primary: UniformNode<THREE.Color>;
-  secondary: UniformNode<THREE.Color>;
-  accent: UniformNode<THREE.Color>;
-  star: UniformNode<THREE.Color>;
-  ribbonA: UniformNode<THREE.Color>;
-  ribbonB: UniformNode<THREE.Color>;
-  auroraA: UniformNode<THREE.Color>;
-  auroraB: UniformNode<THREE.Color>;
+  detail: ParticleBudget;
+  time: THREE.UniformNode<'float'>;
+  intro: THREE.UniformNode<'float'>;
+  surge: THREE.UniformNode<'float'>;
+  wideSpan: THREE.UniformNode<'float'>;
+  worldPerPixel: THREE.UniformNode<'float'>;
+  flash: THREE.UniformNode<'float'>;
+  shock: THREE.UniformNode<'float'>;
+  shimmer: THREE.UniformNode<'float'>;
+  pointer: THREE.UniformNode<'vec3'>;
+  bass: THREE.UniformNode<'float'>;
+  beat: THREE.UniformNode<'float'>;
+  energy: THREE.UniformNode<'float'>;
+  primary: THREE.UniformNode<'color'>;
+  secondary: THREE.UniformNode<'color'>;
+  accent: THREE.UniformNode<'color'>;
+  star: THREE.UniformNode<'color'>;
+  ribbonA: THREE.UniformNode<'color'>;
+  ribbonB: THREE.UniformNode<'color'>;
+  auroraA: THREE.UniformNode<'color'>;
+  auroraB: THREE.UniformNode<'color'>;
 }
 
 export interface WinterSnowController {
@@ -59,48 +59,12 @@ const CHALET_YAW = 0.44;
 
 const pulse = (phase: Expr) => sin(phase).mul(0.5).add(0.5);
 const gaussian = (x: Expr) => exp(x.mul(x).negate());
-const turn = (p: Expr, a: Expr) => vec3(
+const turn = (p: THREE.Node<'vec3'>, a: Expr) => vec3(
   p.x.mul(cos(a)).sub(p.z.mul(sin(a))),
   p.y,
   p.x.mul(sin(a)).add(p.z.mul(cos(a))),
 );
 const polar = (a: Expr, r: Expr, y: Expr) => vec3(cos(a).mul(r), y, sin(a).mul(r));
-const data = (array: THREE.TypedArray, size: number) =>
-  instancedBufferAttribute(new THREE.InstancedBufferAttribute(array, size));
-
-function seeds(count: number) {
-  const values = new Float32Array(count * 4);
-  for (let i = 0; i < values.length; i++) values[i] = Math.random();
-  return data(values, 4);
-}
-
-// Each batch clones its quad so r174 release() frees node attributes cleanly without double-disposal.
-function sprites(name: string, count: number, position: Expr, size: Expr, color: Expr, shape: Expr) {
-  const material = new THREE.SpriteNodeMaterial(ADDITIVE);
-  material.positionNode = position;
-  material.scaleNode = size;
-  material.colorNode = varying(color).mul(shape);
-  const sprite = Object.assign(new THREE.Sprite(material), { count, material });
-  sprite.geometry = sprite.geometry.clone();
-  sprite.name = name;
-  sprite.frustumCulled = false;
-  return sprite;
-}
-
-// Identical optical-bokeh starlight kernel used in the Christmas Tree scene!
-function starlight(diamond: Expr = float(0), blur: Expr = float(0)) {
-  const p = abs(uv().mul(2).sub(1));
-  const r2 = dot(p, p);
-  const halo = exp(r2.mul(-5.2)).mul(0.22).add(exp(r2.mul(-22.0)).mul(0.96));
-  const raysMain = exp(min(p.x, p.y).mul(-38.0)).mul(pow(max(p.x, p.y).oneMinus().max(0), 2));
-  const d1 = abs(p.x.sub(p.y)).mul(0.7071);
-  const d2 = p.x.add(p.y).mul(0.7071);
-  const raysDiag = exp(d1.mul(-42.0)).mul(pow(d2.oneMinus().max(0), 2.4)).mul(0.36);
-  const core = smoothstep(0.035, 0.25, p.x.add(p.y)).oneMinus();
-  const star = mix(halo, halo.mul(0.34).add(core).add(raysMain.mul(0.86)).add(raysDiag), diamond);
-  const disc = smoothstep(0.56, 0.96, r2).oneMinus().mul(0.78).add(gaussian(r2.sub(0.80).mul(11)).mul(0.62));
-  return mix(star, disc.mul(0.16), blur);
-}
 
 function streamCenterZ(x: number): number {
   return 1.65 - 0.52 * x + 0.85 * Math.sin(x * 0.25 + 0.35);
@@ -132,7 +96,7 @@ function valleySnowY(x: number, z: number): number {
 // ---------------------------------------------------------------------------
 // Layer 1: Deep Velvet Arctic Night Sky + Crisp Polar Stars + Delicate Aurora Curtains
 // ---------------------------------------------------------------------------
-function arcticSkyAndAurora(group: THREE.Group, preset: QualityPreset, u: WinterSnowControls, snowIntro: UniformNode<number>) {
+function arcticSkyAndAurora(group: THREE.Group, preset: QualityPreset, u: WinterSnowControls, snowIntro: THREE.UniformNode<'float'>) {
   const dome = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });
   const dir = positionWorld.sub(cameraPosition).normalize();
   const clouds = mx_fractal_noise_float(dir.mul(4.2).add(u.time.mul(0.007)), 4, 2.05, 0.53);
@@ -150,7 +114,7 @@ function arcticSkyAndAurora(group: THREE.Group, preset: QualityPreset, u: Winter
 
   // Crisp polar stars
   const starCount = Math.round(preset.starfieldCount * 1.15);
-  const s = seeds(starCount);
+  const { seed: s, batch: starsBatch } = seedRows(starCount);
   const az = s.x.sub(0.5).mul(3.4);
   const elev = pow(s.y, 1.18).mul(0.82).add(0.04);
   const cosE = sqrt(float(1).sub(elev.mul(elev)).max(0.01));
@@ -162,7 +126,7 @@ function arcticSkyAndAurora(group: THREE.Group, preset: QualityPreset, u: Winter
   const starSize = bright.mul(0.38).add(0.14).max(u.worldPerPixel.mul(190));
   const stars = sprites(
     'Polar Stars',
-    starCount,
+    starsBatch,
     starPos,
     starSize,
     kelvin.mul(twinkle).mul(bright.mul(2.1).add(0.32)).mul(horizonFade),
@@ -177,7 +141,7 @@ function arcticSkyAndAurora(group: THREE.Group, preset: QualityPreset, u: Winter
   const azA = atan(aDir.x, aDir.z.negate());
   const t = u.time.mul(0.20);
   const smokeWindow = smoothstep(0.06, 0.26, abs(aDir.x.add(0.04))).mul(0.68).add(0.32);
-  let sum: Expr = vec3(0);
+  let sum: THREE.Node<'vec3'> = vec3(0);
   for (let i = 0; i < 4; i++) {
     const a = azA.add(i * 0.72 - 0.14).add(aDir.y.mul(0.10 + i * 0.05));
     const fold = a.mul(6.4).add(sin(a.mul(4.1).add(t)).mul(1.92)).add(t.mul(0.34 + i * 0.14));
@@ -221,12 +185,7 @@ interface SnowRealmBuffers {
   tint: Float32Array; // r, g, b, heightNorm
 }
 
-const snowRealmCache = new Map<number, SnowRealmBuffers>();
-
 function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
-  const cached = snowRealmCache.get(totalCount);
-  if (cached) return cached;
-
   let seed = 20261227;
   const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0)) / 4294967296;
   const spread = () => rand() + rand() + rand() - 1.5;
@@ -828,24 +787,23 @@ function buildWinterSnowRealm(totalCount: number): SnowRealmBuffers {
     pushParticle(rx, STREAM_Y - 0.05 - dy, rz, reflR[k], reflG[k] * 0.90, reflB[k] * 0.88, 5, reflS[k] * 1.12, 0);
   }
 
-  const result: SnowRealmBuffers = { pos, info, tint };
-  snowRealmCache.set(totalCount, result);
-  return result;
+  return { pos, info, tint };
 }
 
 function particleSnowRealm(
   group: THREE.Group,
   preset: QualityPreset,
   u: WinterSnowControls,
-  snowIntro: UniformNode<number>,
-  archSpan: UniformNode<number>,
+  snowIntro: THREE.UniformNode<'float'>,
+  archSpan: THREE.UniformNode<'float'>,
 ) {
   const count = { low: 115000, medium: 145000, high: 175000, ultra: 205000 }[preset.id];
   const realm = buildWinterSnowRealm(count);
 
-  const basePos = data(realm.pos, 3);
-  const packed = data(realm.info, 4);
-  const tintAttr = data(realm.tint, 4);
+  const batch = particleRows(count, 3, realm.info, u.detail);
+  const basePos = batch.field(0, realm.pos, 3).xyz;
+  const packed = batch.field(1, realm.info, 4);
+  const tintAttr = batch.field(2, realm.tint, 4);
 
   const rnd = packed.x;
   const size = packed.y;
@@ -918,7 +876,7 @@ function particleSnowRealm(
   const sparkle = pow(pulse(u.shimmer.mul(rnd.add(0.7)).add(phase)), 14);
   const aerial = smoothstep(32.0, 78.0, d);
 
-  let col: Expr = mix(tintAttr.xyz, mix(tintAttr.xyz, ICE_CYAN, 0.18), outline.mul(0.32));
+  let col: THREE.Node<'vec3'> = mix(tintAttr.xyz, mix(tintAttr.xyz, ICE_CYAN, 0.18), outline.mul(0.32));
   col = mix(col, mix(tintAttr.xyz, u.star, 0.28), diamond);
   col = col.add(AURORA_EMERALD.mul(surge.mul(0.20)).mul(warmCore.oneMinus()));
   col = mix(col, vec3(0.20, 0.44, 0.78), aerial.mul(0.32).mul(diamond.oneMinus()));
@@ -962,7 +920,7 @@ function particleSnowRealm(
 
   const realmSprites = sprites(
     'Particle-Painted Winter Sanctuary',
-    count,
+    batch,
     pos,
     scale,
     glow,
@@ -980,8 +938,8 @@ function sanctuaryAtmosphereAndRibbons(
   group: THREE.Group,
   preset: QualityPreset,
   u: WinterSnowControls,
-  snowIntro: UniformNode<number>,
-  archSpan: UniformNode<number>,
+  snowIntro: THREE.UniformNode<'float'>,
+  archSpan: THREE.UniformNode<'float'>,
 ) {
   const { time, surge } = u;
   const soft = exp(dot(uv().sub(0.5), uv().sub(0.5)).mul(-20));
@@ -1116,7 +1074,7 @@ function sanctuaryAtmosphereAndRibbons(
     band.renderOrder = 2;
 
     const pCount = Math.floor(preset.ribbonParticles * 0.24);
-    const seed = seeds(pCount);
+    const { seed, batch } = seedRows(pCount);
     const lift = fract(seed.x.add(time.mul(seed.y.mul(0.012).add(0.015)).mul(wing)));
     const ph = seed.y.mul(390).add(time);
     const off = vec3(sin(ph), cos(ph), sin(seed.x.mul(263))).mul(pow(seed.y, 2.5).mul(0.55).add(0.08));
@@ -1127,7 +1085,7 @@ function sanctuaryAtmosphereAndRibbons(
       .mul(3400 / Math.max(1, pCount));
     const ribbonDust = sprites(
       wing > 0 ? 'Aurora Right Dust' : 'Aurora Left Dust',
-      pCount,
+      batch,
       path(lift, float(0)).add(off),
       pow(seed.z, 2).mul(0.09).add(0.032),
       dust,
@@ -1158,7 +1116,7 @@ export function createWinterSnowSanctuary(
   sanctuaryAtmosphereAndRibbons(group, preset, u, snowIntro, archSpan);
 
   const count = preset.snowParticles;
-  const seed = seeds(count);
+  const { seed, batch } = seedRows(count);
   const weather = uniform(0);
   const clock = uniform(0);
   const wind = uniform(0);
@@ -1196,7 +1154,7 @@ export function createWinterSnowSanctuary(
 
   const flakes = sprites(
     'Figure-Eight Bokeh Flurries',
-    count,
+    batch,
     pos,
     vec2(size, size.mul(weather.mul(0.26).mul(bokeh.oneMinus()).add(1))),
     mix(vec3(0.74, 0.89, 1.0), HONEY, local.mul(0.55)).mul(gain),

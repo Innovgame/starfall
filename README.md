@@ -45,9 +45,9 @@
 <details>
 <summary>设备适配与渲染模式</summary>
 
-Starfall 优先使用 WebGPU；浏览器不支持或初始化失败时，自动使用 WebGL2 HDR。两种渲染模式的场景细节有所不同。点击右上角「更多信息」可查看当前模式。
+Starfall 优先使用 WebGPU；浏览器不支持或初始化失败时，自动使用 WebGL2 HDR。两种后端共用同一套场景、粒子动画和光效。点击右上角「更多信息」可查看当前模式。
 
-- **画质**：启动时按设备能力分配粒子数量。播放时根据持续帧率调整渲染分辨率和光效精度，不重启演出。
+- **画质**：启动时按设备能力分配粒子数量。播放时根据持续帧率调整渲染分辨率、粒子密度和光效精度，不重启演出。
 - **构图**：窗口尺寸、方向或像素密度变化时自动调整。宽高比达到 2.1 时使用超宽构图；达到 2.75 且高度至少为 480 CSS 像素时，主景偏左，右侧显示可收起的副驾互动卡。相同比例的单块超宽屏也会触发这一布局。
 
 </details>
@@ -76,7 +76,7 @@ npm run dev
 ### 从哪里开始改
 
 - **场景与配色**：[场景配置](./src/config/scenes.ts) 定义名称、入口和推荐主题。[SceneTheme](./src/scene/SceneTheme.ts) 处理选色和过渡，[主题配置](./src/config/themes.ts) 定义色板与调色参数。
-- **渲染与适配**：[渲染入口](./src/scene/RendererBackend.ts) 选择 [WebGPU](./src/scene/webgpu/WebGPUExperience.ts) 或 [WebGL2](./src/scene/Experience.ts)。两者共用 [画面构图](./src/scene/Viewport.ts) 和 [自适应画质](./src/scene/AdaptiveQuality.ts)。
+- **渲染与适配**：[渲染入口](./src/scene/RendererBackend.ts) 通过 Three.js WebGPURenderer 选择 WebGPU 或 WebGL2 后端。[共享场景](./src/scene/webgpu/WebGPUSceneNodes.ts) 按首次访问构建，使用统一的 [画面构图](./src/scene/Viewport.ts) 和 [自适应画质](./src/scene/AdaptiveQuality.ts)。
 - **创作与分享**：[PhotoStore](./src/storage/PhotoStore.ts) 管理本地照片与祝福，[ShareService](./src/storage/ShareService.ts) 生成邀请链接、二维码和海报。
 
 ### 部署自己的剧场

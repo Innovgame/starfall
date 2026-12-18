@@ -5,7 +5,9 @@ const levels: QualityLevel[] = ['low', 'medium', 'high', 'ultra'];
 const pixelBudgets = [2_100_000, 3_200_000, 5_500_000, 8_300_000];
 const scales = [1, 0.85, 0.72, 0.6];
 
-// Allocate particle pools once. Only change render targets during a performance.
+// Keep the same particle buffers across quality changes. Scale rows independently
+// of resolution: lowering resolution alone does not reduce vertex processing.
+const particleFractions = [1, .68, .4, .2];
 export class AdaptiveQuality {
   private readonly tier: number;
   private step = 0;
@@ -13,6 +15,7 @@ export class AdaptiveQuality {
   private elapsed = 0;
   private frames = 0;
   private streak = 0;
+  private stalls = 0;
 
   constructor(device: Pick<Navigator, 'hardwareConcurrency' | 'maxTouchPoints'> & { deviceMemory?: number } = navigator) {
     const cores = device.hardwareConcurrency || 4;
@@ -24,6 +27,7 @@ export class AdaptiveQuality {
     else this.tier = 1;
   }
 
+  get particleFraction() { return particleFractions[this.step]; }
   get preset() { return QUALITY_PRESETS[levels[this.tier]]; }
   get optics() { return QUALITY_PRESETS[levels[Math.max(0, this.tier - this.step)]]; }
 
@@ -34,7 +38,7 @@ export class AdaptiveQuality {
 
   resetSampling(): void {
     this.warmup = 2500;
-    this.elapsed = this.frames = this.streak = 0;
+    this.elapsed = this.frames = this.streak = this.stalls = 0;
   }
 
   // Use real frame intervals, before the physics timestep is clamped. Require
@@ -45,6 +49,14 @@ export class AdaptiveQuality {
       return false;
     }
     if (ms <= 0) return false;
+    // A sustained slideshow needs relief before the normal sampling windows.
+    // Ignore isolated shader compilation spikes and never count a hidden tab.
+    this.stalls = ms > 85 ? this.stalls + 1 : 0;
+    if (this.stalls >= 6 && this.step < scales.length - 1) {
+      this.step = Math.min(scales.length - 1, this.step + 2);
+      this.resetSampling();
+      return true;
+    }
     if (this.warmup > 0) {
       this.warmup -= ms;
       return false;

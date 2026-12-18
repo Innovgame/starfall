@@ -59,14 +59,14 @@ export class WebGPUExperience implements ExperienceAPI {
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly sound: SoundEngineAPI, options: {
     initialScene?: SceneId; initialTheme?: ThemeId; callbacks?: ExperienceCallbacks;
-  } = {}) {
+  } = {}, forceWebGL = false) {
     this.scene = options.initialScene ?? 'newyear';
     this.target.copy(framing[this.scene]);
     this.callbacks = options.callbacks ?? {};
     this.theme = new SceneTheme(this.scene, options.initialTheme);
     this.colors = this.theme.colors;
     this.renderer = new THREE.WebGPURenderer({
-      canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: false,
+      canvas, antialias: false, powerPreference: 'high-performance', forceWebGL,
     });
   }
 
@@ -75,22 +75,46 @@ export class WebGPUExperience implements ExperienceAPI {
     try {
       await renderer.init();
       if (this.disposed) { renderer.dispose(); return; }
-      const backend = renderer.backend as { isWebGPUBackend?: boolean };
-      if (backend?.isWebGPUBackend !== true) throw new Error('WEBGPU_BACKEND_UNAVAILABLE');
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.05;
       this.nodes = new WebGPUSceneNodes(renderer, this.camera, this.colors, this.quality.preset, this.sound, this.callbacks);
       this.resize();
       this.nodes.setScene(this.scene);
       this.advance(0);
-      // Let shader graph construction fail inside the caller's fallback boundary.
-      this.nodes.render();
+      await this.renderFirstFrame();
       this.bindEvents();
       this.lastFrame = performance.now();
       this.frame = requestAnimationFrame(this.tick);
     } catch (error) {
       this.dispose();
       throw error;
+    }
+  }
+
+  private async renderFirstFrame() {
+    const { renderer } = this;
+    if (!(renderer.backend instanceof THREE.WebGPUBackend)) {
+      renderer.debug.onShaderError = (gl, program) => {
+        throw new Error(gl.getProgramInfoLog(program) || 'WebGL2 shader link failed');
+      };
+      try { this.nodes.render(); }
+      finally { renderer.debug.onShaderError = null; }
+      return;
+    }
+
+    // WebGPU reports invalid shader modules asynchronously. Keep that failure
+    // inside the same retry boundary as renderer initialization. The r187
+    // backend exposes its device at runtime but omits it from the declaration.
+    const { device } = renderer.backend as THREE.WebGPUBackend & { device: {
+      pushErrorScope(filter: 'validation'): void;
+      popErrorScope(): Promise<{ message: string } | null>;
+    } };
+    device.pushErrorScope('validation');
+    try {
+      this.nodes.render();
+    } finally {
+      const error = await device.popErrorScope();
+      if (error) throw new Error(error.message);
     }
   }
 
@@ -217,6 +241,7 @@ export class WebGPUExperience implements ExperienceAPI {
     const previous = this.viewport?.layout;
     this.quality.resetSampling();
     this.viewport = measureViewport(this.canvas, this.quality);
+    this.nodes.u.detail.fraction = this.quality.particleFraction;
     this.nodes.setOpticsQuality(this.quality.optics);
     applyViewport(this.viewport, this.camera, this.renderer);
     this.offset = this.targetOffset();
@@ -487,7 +512,7 @@ export class WebGPUExperience implements ExperienceAPI {
     this.nodes.render();
     return this.canvas.toDataURL('image/png');
   }
-  getRendererBackend() { return 'webgpu' as const; }
+  getRendererBackend() { return this.renderer.backend instanceof THREE.WebGPUBackend ? 'webgpu' as const : 'webgl2' as const; }
   dispose() {
     if (this.disposed) return;
     this.disposed = true;

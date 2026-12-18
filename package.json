@@ -14,11 +14,11 @@
   },
   "dependencies": {
     "qrcode": "^1.5.4",
-    "three": "^0.174.0"
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/qrcode": "^1.5.5",
-    "@types/three": "^0.174.0",
+    "@types/three": "^0.187.0",
     "typescript": "^5.8.2",
     "vite": "^6.2.2"
   }

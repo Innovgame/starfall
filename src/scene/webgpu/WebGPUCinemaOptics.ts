@@ -1,28 +1,25 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, clamp, dot, exp, float, fract, length, luminance, min, mix, pass, pow,
-  screenSize, screenUV, sin, smoothstep, uniform, vec2, vec3, vec4,
-  type ShaderNodeObject,
+  screenSize, screenUV, sin, smoothstep, vec2, vec3, vec4,
 } from 'three/tsl';
-import { anamorphic } from 'three/addons/tsl/display/AnamorphicNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { THEME_GRADE } from '../../config/themes';
 import type { QualityPreset } from '../../types';
 
-type Expr = ShaderNodeObject<THREE.Node>;
-type UniformNode<T> = ReturnType<typeof uniform<T>>;
+type Expr = THREE.Node<'float'>;
 
 export interface CinemaOpticsUniforms {
-  time: UniformNode<number>;
-  flash: UniformNode<number>;
-  beat: UniformNode<number>;
-  cinemaBars: UniformNode<number>;
-  transition: UniformNode<number>;
-  star: UniformNode<THREE.Color>;
-  flareTint: UniformNode<THREE.Color>;
-  gradeShadows: UniformNode<THREE.Color>;
-  gradeLights: UniformNode<THREE.Color>;
-  morph: UniformNode<number>;
+  time: THREE.UniformNode<'float'>;
+  flash: THREE.UniformNode<'float'>;
+  beat: THREE.UniformNode<'float'>;
+  cinemaBars: THREE.UniformNode<'float'>;
+  transition: THREE.UniformNode<'float'>;
+  star: THREE.UniformNode<'color'>;
+  flareTint: THREE.UniformNode<'color'>;
+  gradeShadows: THREE.UniformNode<'color'>;
+  gradeLights: THREE.UniformNode<'color'>;
+  morph: THREE.UniformNode<'float'>;
 }
 
 const gaussian = (x: Expr) => exp(x.mul(x).negate());
@@ -30,7 +27,7 @@ const gaussian = (x: Expr) => exp(x.mul(x).negate());
 /**
  * Exquisite Cinema-Grade WebGPU / TSL Optical Post-Processing Pipeline:
  * 1. Edge-Weighted Radial Chromatic Dispersion (zero center softness)
- * 2. Dual-Tier Optical Bloom (jewel-crisp core + restrained Kodak Vision3 500T halation)
+ * 2. Shared optical bloom for the bright core, warm halo and shafts
  * 3. Artifact-Free Silky Anamorphic Lens Streaks (fed from smooth coreBloom texture -> zero horizontal comb lines)
  * 4. Subtle Screen-Space Volumetric Radial Light Shafts
  * 5. Jewel-Tone Filmic DI Grading (vibrance preservation, hue-safe shoulder, deep obsidian shadow toe, split-tone)
@@ -45,23 +42,22 @@ export function createCinemaOptics(
   const scenePass = pass(scene, camera);
   const sceneColor = scenePass.getTextureNode('output');
 
-  // Stage 1: Dual-tier optical bloom (tight jewel pinpoint core + subtle wide filmic halation)
-  const coreBloom = bloom(sceneColor, 0.42, 0.34, 1.08);
-  const halationBloom = bloom(sceneColor, 0.13, 0.82, 0.92);
+  // Share one five-level blur pyramid across the core, halo, shafts and flare.
+  const coreBloom = bloom(sceneColor, 0.42, 0.42, 1.04);
+  const haloRatio = 0.13 / 0.42;
 
-  // r174 runtime exposes getTextureNode() on BloomNode (omitted in @types/three 0.174).
-  const coreBloomTex = (
-    coreBloom as unknown as { getTextureNode: () => ShaderNodeObject<THREE.TextureNode> }
-  ).getTextureNode();
-  const halationTex = (
-    halationBloom as unknown as { getTextureNode: () => ShaderNodeObject<THREE.TextureNode> }
-  ).getTextureNode();
-
-  // Stage 2: Silky Panavision Anamorphic Streaks driven from smooth coreBloomTex
-  // (completely eliminates jagged 1D horizontal comb/scanline artifacts on spires, eaves & ribbons!)
-  const flarePass = anamorphic(coreBloomTex, 0.68, 3.2, 36);
+  // BloomNode still exposes getTextureNode at runtime; @types/three names it getTexture.
+  const coreBloomTex = (coreBloom as typeof coreBloom & { getTextureNode(): THREE.TextureNode }).getTextureNode();
+  // Stage 2: reuse the blurred mip composite for symmetric horizontal highlights.
   const anamorphicTint = mix(vec3(0.46, 0.78, 1.0), u.flareTint, 0.54);
-  Object.assign(flarePass, { colorNode: anamorphicTint });
+  let streak: THREE.Node<'vec3'> = vec3(0);
+  for (const distance of [2, 6, 12, 22]) {
+    const offset = vec2(float(distance).div(screenSize.x), 0);
+    for (const coord of [screenUV.add(offset), screenUV.sub(offset)]) {
+      const tap = coreBloomTex.sample(coord).rgb;
+      streak = streak.add(tap.mul(luminance(tap).sub(0.68).max(0)).mul(1 - distance / 28));
+    }
+  }
 
   const coords = screenUV.sub(0.5);
   const aspect = screenSize.x.div(screenSize.y.max(1));
@@ -81,32 +77,32 @@ export function createCinemaOptics(
   // Stage 4: Delicate Screen-Space Volumetric Radial Light Shafts
   const shaftOrigin = vec2(0.5, 0.38);
   const toOrigin = shaftOrigin.sub(screenUV);
-  let shafts: Expr = vec3(0);
+  let shafts: THREE.Node<'vec3'> = vec3(0);
   const tapWeights = [0.24, 0.20, 0.16, 0.13, 0.10, 0.08];
   for (let i = 0; i < tapWeights.length; i++) {
     const frac = (i + 1) * 0.082;
     const sampleUV = clamp(screenUV.add(toOrigin.mul(frac)), 0.002, 0.998);
-    shafts = shafts.add(halationTex.sample(sampleUV).rgb.mul(tapWeights[i]));
+    shafts = shafts.add(coreBloomTex.sample(sampleUV).rgb.mul(tapWeights[i]));
   }
   const shaftRadialFade = exp(length(screenUV.sub(shaftOrigin)).mul(-2.1));
   const volumetricShafts = shafts
-    .mul(shaftRadialFade)
+    .mul(shaftRadialFade).mul(haloRatio)
     .mul(mix(vec3(0.90, 0.94, 1.0), u.flareTint, 0.45))
     .mul(mix(float(0.09), float(0.15), u.cinemaBars));
 
   // Kodak Vision3 500T warm anti-halation halo around luminous highlights
   const halationTint = mix(vec3(1.0, 0.54, 0.32), u.flareTint, 0.50);
-  const halationGlow = halationBloom.rgb.mul(halationTint).mul(0.62);
+  const halationGlow = coreBloom.rgb.mul(halationTint).mul(0.62 * haloRatio);
 
   // Silky soft-knee anamorphic flare roll-off with horizontal edge taper
   const edgeTaper = smoothstep(0.14, 0.50, abs(coords.x)).oneMinus();
-  const rawFlare = flarePass.rgb
+  const rawFlare = streak.mul(anamorphicTint).mul(3.2)
     .mul(mix(float(0.0085), float(0.0145), u.cinemaBars))
     .mul(edgeTaper.mul(0.70).add(0.30));
   const anamorphicFlare = rawFlare.div(rawFlare.add(0.36)).mul(0.36);
 
   // Combine HDR optical layers
-  let hdr: Expr = opticalBase
+  let hdr: THREE.Node<'vec3'> = opticalBase
     .add(coreBloom.rgb)
     .add(halationGlow)
     .add(volumetricShafts)
@@ -168,19 +164,17 @@ export function createCinemaOptics(
   const edge = min(0.5, aspect.div(2 * 2.39));
   const bars = smoothstep(edge.sub(0.002), edge, abs(coords.y)).mul(u.cinemaBars).oneMinus();
 
-  const post = new THREE.PostProcessing(renderer);
+  const post = new THREE.RenderPipeline(renderer);
   post.outputNode = vec4(hdr.max(0).mul(bars), 1);
 
   return {
     render: () => post.render(),
     quality: (preset: QualityPreset) => {
-      flarePass.resolution.setScalar(preset.bloomScale);
+      coreBloom.setResolutionScale(Math.min(0.5, preset.bloomScale * 0.8));
     },
     dispose() {
       post.dispose();
-      flarePass.dispose();
       coreBloom.dispose();
-      halationBloom.dispose();
       scenePass.dispose();
     },
   };

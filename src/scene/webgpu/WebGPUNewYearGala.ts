@@ -1,40 +1,40 @@
+import { particleRows, seeds, stream, seedRows, sprites, starlight, type ParticleBudget } from './ParticleNodes';
 import * as THREE from 'three/webgpu';
 import {
-  abs, atan, cameraPosition, clamp, cos, dot, exp, float, fract, instancedBufferAttribute,
+  abs, atan, cameraPosition, clamp, cos, dot, exp, float, fract,
   length, max, min, mix, modelViewMatrix, mx_fractal_noise_float, positionWorld,
   pow, sin, smoothstep, sqrt, uniform, uv, varying, vec2, vec3, vec4,
-  type ShaderNodeObject,
 } from 'three/tsl';
 import type { ExperienceCallbacks, SoundEngineAPI } from '../../contracts';
 import type { QualityPreset } from '../../types';
 
-type Expr = ShaderNodeObject<THREE.Node>;
-type UniformNode<T> = ReturnType<typeof uniform<T>>;
+type Expr = THREE.Node<'float'>;
 
 export interface GalaControls {
-  time: UniformNode<number>;
-  wideSpan: UniformNode<number>;
-  worldPerPixel: UniformNode<number>;
-  flash: UniformNode<number>;
-  shock: UniformNode<number>;
-  shimmer: UniformNode<number>;
-  pointer: UniformNode<THREE.Vector3>;
-  bass: UniformNode<number>;
-  beat: UniformNode<number>;
-  energy: UniformNode<number>;
-  primary: UniformNode<THREE.Color>;
-  secondary: UniformNode<THREE.Color>;
-  accent: UniformNode<THREE.Color>;
-  star: UniformNode<THREE.Color>;
-  ribbonA: UniformNode<THREE.Color>;
-  ribbonB: UniformNode<THREE.Color>;
-  skyTop: UniformNode<THREE.Color>;
-  skyBottom: UniformNode<THREE.Color>;
-  auroraA: UniformNode<THREE.Color>;
-  auroraB: UniformNode<THREE.Color>;
-  flareTint: UniformNode<THREE.Color>;
-  uNyFlashPos: Array<UniformNode<THREE.Vector3>>;
-  uNyFlashColor: Array<UniformNode<THREE.Color>>;
+  detail: ParticleBudget;
+  time: THREE.UniformNode<'float'>;
+  wideSpan: THREE.UniformNode<'float'>;
+  worldPerPixel: THREE.UniformNode<'float'>;
+  flash: THREE.UniformNode<'float'>;
+  shock: THREE.UniformNode<'float'>;
+  shimmer: THREE.UniformNode<'float'>;
+  pointer: THREE.UniformNode<'vec3'>;
+  bass: THREE.UniformNode<'float'>;
+  beat: THREE.UniformNode<'float'>;
+  energy: THREE.UniformNode<'float'>;
+  primary: THREE.UniformNode<'color'>;
+  secondary: THREE.UniformNode<'color'>;
+  accent: THREE.UniformNode<'color'>;
+  star: THREE.UniformNode<'color'>;
+  ribbonA: THREE.UniformNode<'color'>;
+  ribbonB: THREE.UniformNode<'color'>;
+  skyTop: THREE.UniformNode<'color'>;
+  skyBottom: THREE.UniformNode<'color'>;
+  auroraA: THREE.UniformNode<'color'>;
+  auroraB: THREE.UniformNode<'color'>;
+  flareTint: THREE.UniformNode<'color'>;
+  uNyFlashPos: Array<THREE.UniformNode<'vec3'>>;
+  uNyFlashColor: Array<THREE.UniformNode<'color'>>;
 }
 
 export interface HarborGalaController {
@@ -58,47 +58,6 @@ const MIST_BLUE = vec3(0.055, 0.105, 0.195);
 
 const pulse = (phase: Expr) => sin(phase).mul(0.5).add(0.5);
 const gaussian = (x: Expr) => exp(x.mul(x).negate());
-const data = (array: THREE.TypedArray, size: number) =>
-  instancedBufferAttribute(new THREE.InstancedBufferAttribute(array, size));
-
-function seeds(count: number) {
-  const values = new Float32Array(count * 4);
-  for (let i = 0; i < values.length; i++) values[i] = Math.random();
-  return data(values, 4);
-}
-
-// Keep default StaticDrawUsage so r174 only uploads when needsUpdate increments version.
-function stream(count: number) {
-  const buffer = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4);
-  return { buffer, node: instancedBufferAttribute(buffer) };
-}
-
-function sprites(name: string, count: number, position: Expr, size: Expr, color: Expr, shape: Expr, geometry?: THREE.BufferGeometry) {
-  const material = new THREE.SpriteNodeMaterial(ADDITIVE);
-  material.positionNode = position;
-  material.scaleNode = size;
-  material.colorNode = varying(color).mul(shape);
-  const sprite = Object.assign(new THREE.Sprite(material), { count, material });
-  sprite.geometry = geometry ?? sprite.geometry.clone();
-  sprite.name = name;
-  sprite.frustumCulled = false;
-  return sprite;
-}
-
-// Identical optical-bokeh starlight kernel used in the cinema Christmas Tree scene!
-function starlight(diamond: Expr = float(0), blur: Expr = float(0)) {
-  const p = abs(uv().mul(2).sub(1));
-  const r2 = dot(p, p);
-  const halo = exp(r2.mul(-5.2)).mul(0.22).add(exp(r2.mul(-22.0)).mul(0.96));
-  const raysMain = exp(min(p.x, p.y).mul(-38.0)).mul(pow(max(p.x, p.y).oneMinus().max(0), 2));
-  const d1 = abs(p.x.sub(p.y)).mul(0.7071);
-  const d2 = p.x.add(p.y).mul(0.7071);
-  const raysDiag = exp(d1.mul(-42.0)).mul(pow(d2.oneMinus().max(0), 2.4)).mul(0.36);
-  const core = smoothstep(0.035, 0.25, p.x.add(p.y)).oneMinus();
-  const star = mix(halo, halo.mul(0.34).add(core).add(raysMain.mul(0.86)).add(raysDiag), diamond);
-  const disc = smoothstep(0.56, 0.96, r2).oneMinus().mul(0.78).add(gaussian(r2.sub(0.80).mul(11)).mul(0.62));
-  return mix(star, disc.mul(0.16), blur);
-}
 
 // ---------------------------------------------------------------------------
 // Layer 1: Deep Velvet Oriental Night Sky + Misty Horizon + Firework Cloud Glow
@@ -113,7 +72,7 @@ function lanternNightSky(group: THREE.Group, preset: QualityPreset, u: GalaContr
     mx_fractal_noise_float(vec3(dir.x.mul(4.8).sub(u.time.mul(0.009)), dir.y.mul(9.2), dir.z.mul(4.8)), 4, 2.05, 0.52).add(0.45),
   );
 
-  let skyCol: Expr = vec3(0.0022, 0.0052, 0.017)
+  let skyCol: THREE.Node<'vec3'> = vec3(0.0022, 0.0052, 0.017)
     .add(vec3(0.024, 0.044, 0.088).mul(haze))
     .add(u.skyBottom.mul(0.13).mul(haze))
     .add(vec3(0.022, 0.028, 0.056).mul(clouds).mul(haze));
@@ -136,7 +95,7 @@ function lanternNightSky(group: THREE.Group, preset: QualityPreset, u: GalaContr
   group.add(skyMesh);
 
   const starCount = Math.round(preset.starfieldCount * 0.9);
-  const s = seeds(starCount);
+  const { seed: s, batch: starsBatch } = seedRows(starCount);
   const az = s.x.sub(0.5).mul(3.4);
   const elev = pow(s.y, 1.2).mul(0.76).add(0.06);
   const cosE = sqrt(float(1).sub(elev.mul(elev)).max(0.01));
@@ -148,7 +107,7 @@ function lanternNightSky(group: THREE.Group, preset: QualityPreset, u: GalaContr
   const starSize = bright.mul(0.38).add(0.13).max(u.worldPerPixel.mul(180));
   const stars = sprites(
     'Deep Oriental Stars',
-    starCount,
+    starsBatch,
     starPos,
     starSize,
     kelvin.mul(twinkle).mul(bright.mul(2.1).add(0.32)).mul(horizonFade),
@@ -169,12 +128,7 @@ interface RealmBuffers {
   tint: Float32Array; // r, g, b, heightNorm
 }
 
-const realmCache = new Map<number, RealmBuffers>();
-
 function buildParticleRealm(totalCount: number): RealmBuffers {
-  const cached = realmCache.get(totalCount);
-  if (cached) return cached;
-
   let seed = 20270815;
   const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0)) / 4294967296;
   const spread = () => rand() + rand() + rand() - 1.5;
@@ -1115,24 +1069,23 @@ function buildParticleRealm(totalCount: number): RealmBuffers {
     );
   }
 
-  const result: RealmBuffers = { pos, info, tint };
-  realmCache.set(totalCount, result);
-  return result;
+  return { pos, info, tint };
 }
 
 function particleLanternRealm(
   group: THREE.Group,
   preset: QualityPreset,
   u: GalaControls,
-  galaIntro: UniformNode<number>,
-  archSpan: UniformNode<number>,
+  galaIntro: THREE.UniformNode<'float'>,
+  archSpan: THREE.UniformNode<'float'>,
 ) {
   const count = { low: 110000, medium: 145000, high: 185000, ultra: 225000 }[preset.id];
   const realm = buildParticleRealm(count);
 
-  const basePos = data(realm.pos, 3);
-  const packed = data(realm.info, 4);
-  const tintAttr = data(realm.tint, 4);
+  const batch = particleRows(count, 3, realm.info, u.detail);
+  const basePos = batch.field(0, realm.pos, 3).xyz;
+  const packed = batch.field(1, realm.info, 4);
+  const tintAttr = batch.field(2, realm.tint, 4);
 
   const rnd = packed.x;
   const size = packed.y;
@@ -1205,7 +1158,7 @@ function particleLanternRealm(
 
   // Per-particle painterly color with true aerial perspective (near warm & crisp -> far cool misty cyan-indigo!)
   const aerial = smoothstep(38.0, 82.0, d);
-  let col: Expr = mix(tintAttr.xyz, mix(tintAttr.xyz, u.secondary, 0.22), outline.mul(0.45));
+  let col: THREE.Node<'vec3'> = mix(tintAttr.xyz, mix(tintAttr.xyz, u.secondary, 0.22), outline.mul(0.45));
   col = mix(col, mix(tintAttr.xyz, u.star, 0.35), diamond);
   col = mix(col, vec3(0.22, 0.46, 0.72), aerial.mul(0.38).mul(diamond.oneMinus()));
   u.uNyFlashPos.forEach((fPos, i) => {
@@ -1251,7 +1204,7 @@ function particleLanternRealm(
 
   const realmSprites = sprites(
     'Particle-Painted Oriental Realm',
-    count,
+    batch,
     pos,
     vec2(waterLight.mul(crest.mul(1.45).add(0.85)).add(1), waterLight.mul(0.32).oneMinus()).mul(scale),
     glow,
@@ -1269,7 +1222,7 @@ const FORMATION_Z = -15.2;
 
 // Additive layers cannot occlude each other. Intersect the sightline with the
 // drone plane so the opening follows the formation even when orbiting the lake.
-function formationClearance(pos: Expr, lanternMix: UniformNode<number>) {
+function formationClearance(pos: THREE.Node<'vec3'>, lanternMix: THREE.UniformNode<'float'>) {
   const ray = pos.sub(cameraPosition);
   const plane = cameraPosition.xy.add(ray.xy.mul(cameraPosition.z.sub(FORMATION_Z).div(ray.z.negate().max(0.1))));
   const offset = abs(plane.sub(vec2(0, FORMATION_Y + 0.45)));
@@ -1282,9 +1235,9 @@ function auspiciousRibbons(
   group: THREE.Group,
   preset: QualityPreset,
   u: GalaControls,
-  galaIntro: UniformNode<number>,
-  archSpan: UniformNode<number>,
-  lanternMix: UniformNode<number>,
+  galaIntro: THREE.UniformNode<'float'>,
+  archSpan: THREE.UniformNode<'float'>,
+  lanternMix: THREE.UniformNode<'float'>,
 ) {
   const { time } = u;
   for (const side of [-1, 1]) {
@@ -1329,7 +1282,7 @@ function auspiciousRibbons(
     band.renderOrder = 2;
 
     const pCount = Math.floor(preset.ribbonParticles * 0.22);
-    const seed = seeds(pCount);
+    const { seed, batch } = seedRows(pCount);
     const lift = fract(seed.x.add(time.mul(seed.y.mul(0.012).add(0.015)).mul(side)));
     const ph = seed.y.mul(410).add(time);
     const off = vec3(sin(ph), cos(ph), sin(seed.x.mul(271))).mul(pow(seed.y, 2.6).mul(0.48).add(0.08));
@@ -1340,7 +1293,7 @@ function auspiciousRibbons(
       .mul(3600 / Math.max(1, pCount));
     const ribbonSparks = sprites(
       side > 0 ? 'Gold Ribbon Stardust' : 'Crimson Ribbon Stardust',
-      pCount,
+      batch,
       sparkPos,
       seed.z.mul(0.085).add(0.055),
       dust,
@@ -1358,8 +1311,8 @@ function starfallMirrorLake(
   group: THREE.Group,
   preset: QualityPreset,
   u: GalaControls,
-  lanternSurge: UniformNode<number>,
-  archSpan: UniformNode<number>,
+  lanternSurge: THREE.UniformNode<'float'>,
+  archSpan: THREE.UniformNode<'float'>,
 ) {
   // Subtle dark glassy water surface catching firework flashes, ripple caustics, and shockwave rings
   const floor = new THREE.MeshBasicNodeMaterial(ADDITIVE);
@@ -1403,7 +1356,7 @@ function starfallMirrorLake(
     .mul(glint.mul(1.25).add(microGlitter.mul(1.4)).add(0.08))
     .mul(lanternSurge.mul(0.35).add(0.65));
 
-  let col: Expr = vec3(0.008, 0.020, 0.048)
+  let col: THREE.Node<'vec3'> = vec3(0.008, 0.020, 0.048)
     .mul(caustics.mul(0.9).add(0.28))
     .mul(exp(lakeR.mul(-0.048)))
     .add(warmLake.mul(fresnel))
@@ -1456,7 +1409,7 @@ function starfallMirrorLake(
 // Rising Bokeh Kongming Sky Lanterns (万千霄灯 — Optical Depth-of-Field Bokeh!)
 function kongmingSkyLanterns(
   group: THREE.Group, preset: QualityPreset, u: GalaControls,
-  lanternSurge: UniformNode<number>, lanternMix: UniformNode<number>,
+  lanternSurge: THREE.UniformNode<'float'>, lanternMix: THREE.UniformNode<'float'>,
 ) {
   // 1. Hero rising rice-paper Kongming lanterns across near/mid/far depth strata
   const count = { low: 120, medium: 165, high: 215, ultra: 265 }[preset.id];
@@ -1549,7 +1502,7 @@ function pyroSmoke(group: THREE.Group, preset: QualityPreset, u: GalaControls) {
 
   const age = clamp(u.time.sub(node.w), 0, 7.2);
   const center = node.xyz.add(vec3(age.mul(0.36).add(seed.x.sub(0.5).mul(1.6)), age.mul(0.30), seed.y.sub(0.5).mul(1.4)));
-  let tint: Expr = vec3(0.010, 0.014, 0.026);
+  let tint: THREE.Node<'vec3'> = vec3(0.010, 0.014, 0.026);
   u.uNyFlashPos.forEach((pos, i) => {
     const d = center.sub(pos);
     tint = tint.add(u.uNyFlashColor[i].mul(exp(dot(d, d).mul(-0.042))).mul(0.055));
@@ -1647,11 +1600,11 @@ function shockRings(group: THREE.Group, u: GalaControls) {
 // ---------------------------------------------------------------------------
 // Layer 6: Ornate 3D Golden Palace Lantern Centerpiece & Drone Show (星穹宫灯 / 2027 / 祝福 / HNY)
 // ---------------------------------------------------------------------------
-function palaceLanternDrones(group: THREE.Group, preset: QualityPreset, u: GalaControls, lanternMix: UniformNode<number>) {
+function palaceLanternDrones(group: THREE.Group, preset: QualityPreset, u: GalaControls, lanternMix: THREE.UniformNode<'float'>) {
   const count = { low: 3200, medium: 4000, high: 4800, ultra: 5600 }[preset.id];
-  const seed = seeds(count);
-  const start = stream(count);
-  const end = stream(count);
+  const { seed, batch } = seedRows(count, 3);
+  const start = batch.streamField(1);
+  const end = batch.streamField(2);
   const progress = uniform(1);
   const waveStart = uniform(-10);
 
@@ -1694,7 +1647,7 @@ function palaceLanternDrones(group: THREE.Group, preset: QualityPreset, u: GalaC
 
   const droneSprites = sprites(
     'Celestial Palace Lantern Drones',
-    count,
+    batch,
     pos,
     mix(float(0.158), float(0.136), lanternMix).add(silk.mul(0.054)).add(wick.mul(0.028)).add(sweep.mul(0.026)).add(u.bass.mul(0.025)),
     glow,
@@ -1709,13 +1662,12 @@ function palaceLanternDrones(group: THREE.Group, preset: QualityPreset, u: GalaC
   const hit = mix(cameraPosition.xz, pos.xz, fraction);
   const wavePhase = hit.y.mul(8.4).add(sin(hit.x.mul(1.7).add(u.time))).sub(u.time.mul(1.8));
   const ripple = sin(wavePhase).add(sin(wavePhase.mul(2.43).add(hit.x)).mul(0.35));
-  // r174 releases instance attributes with their geometry. Both passes must share that owner.
+  // Both passes sample the same formation texture and share its geometry.
   const reflection = sprites(
-    'Palace formation reflection', count,
+    'Palace formation reflection', batch,
     vec3(pos.x.add(ripple.mul(0.46)), mirroredY.add(ripple.mul(0.24)), pos.z),
     vec2(0.62, 0.094), glow.mul(pulse(wavePhase).mul(0.12).add(0.035)),
     exp(dot(uv().sub(0.5), uv().sub(0.5)).mul(-22)),
-    droneSprites.geometry,
   );
   group.add(reflection);
 
@@ -1822,7 +1774,8 @@ function palaceLanternDrones(group: THREE.Group, preset: QualityPreset, u: GalaC
         start.buffer.setXYZW(i, tx + (Math.random() - 0.5) * 2.6, ty - 2.2 + (Math.random() - 0.5) * 1.5, tz - Math.random() * 2.2, end.buffer.getW(i));
       }
     }
-    start.buffer.needsUpdate = end.buffer.needsUpdate = true;
+    start.commit();
+    end.commit();
     progress.value = reveal ? 0.82 : 0;
     waveStart.value = u.time.value;
     return labels[index];
@@ -1919,7 +1872,7 @@ export function createNewYearGala(
   const rings = shockRings(group, u);
   const drones = palaceLanternDrones(group, preset, u, lanternMix);
 
-  // Analytical Velocity-Aligned Comet Streak Ring Buffer (Zero dot-beading, exact head pivot!)
+  // Velocity-aligned comet streaks, packed into a contiguous instance range.
   const density = { low: 0.68, medium: 0.86, high: 1.0, ultra: 1.22 }[preset.id];
   const capacity = { low: 18000, medium: 24000, high: 30000, ultra: 36000 }[preset.id];
 
@@ -2023,8 +1976,33 @@ export function createNewYearGala(
   pyroMesh.renderOrder = 10;
   group.add(pyroMesh);
 
-  let cursor = 0;
-  let dirty = false;
+  const streams = [origin.buffer, motion.buffer, colorA.buffer, colorB.buffer, meta.buffer];
+  let sparkCount = 0;
+  let overwrite = 0;
+  let dirtyStart = capacity;
+  let dirtyEnd = 0;
+  let nextExpiry = Infinity;
+
+  // Compact only on emission, not every frame. The shader still handles staggered births
+  // and the final fade; future sparks must stay in the batch until their own expiry.
+  function beginEmission() {
+    if (u.time.value < nextExpiry) return;
+    nextExpiry = Infinity;
+    let kept = 0;
+    for (let i = 0; i < sparkCount; i++) {
+      const expires = origin.buffer.getW(i) + motion.buffer.getW(i) + 0.02;
+      if (expires <= u.time.value) continue;
+      nextExpiry = Math.min(nextExpiry, expires);
+      if (i !== kept) {
+        dirtyStart = Math.min(dirtyStart, kept);
+        dirtyEnd = kept + 1;
+        for (const buffer of streams) buffer.array.copyWithin(kept * 4, i * 4, i * 4 + 4);
+      }
+      kept++;
+    }
+    sparkCount = kept;
+  }
+
   let flashSlot = 0;
   let sequence = 0;
 
@@ -2049,24 +2027,28 @@ export function createNewYearGala(
     gravVal: number,
     styleVal: number,
   ) {
+    if (!dirtyEnd) beginEmission();
+    const cursor = sparkCount < capacity ? sparkCount++ : overwrite++ % capacity;
+    nextExpiry = Math.min(nextExpiry, birth + duration + 0.02);
     origin.buffer.setXYZW(cursor, x, y, z, birth);
     motion.buffer.setXYZW(cursor, vx, vy, vz, duration);
     colorA.buffer.setXYZW(cursor, cA.r * power, cA.g * power, cA.b * power, thick);
     colorB.buffer.setXYZW(cursor, cB.r * power, cB.g * power, cB.b * power, stretch);
     meta.buffer.setXYZW(cursor, dragVal, gravVal, styleVal, Math.random());
-    cursor = (cursor + 1) % capacity;
-    dirty = true;
+    dirtyStart = Math.min(dirtyStart, cursor);
+    dirtyEnd = Math.max(dirtyEnd, cursor + 1);
   }
 
   function uploadSparks() {
-    if (!dirty) return;
-    origin.buffer.needsUpdate =
-      motion.buffer.needsUpdate =
-      colorA.buffer.needsUpdate =
-      colorB.buffer.needsUpdate =
-      meta.buffer.needsUpdate =
-        true;
-    dirty = false;
+    if (!dirtyEnd) return;
+    pyroMesh.count = sparkCount;
+    for (const buffer of streams) {
+      buffer.clearUpdateRanges();
+      buffer.addUpdateRange(dirtyStart * 4, (dirtyEnd - dirtyStart) * 4);
+      buffer.needsUpdate = true;
+    }
+    dirtyStart = capacity;
+    dirtyEnd = 0;
   }
 
   function pickOrientalPair(index: number): [THREE.Color, THREE.Color] {
@@ -2153,7 +2135,6 @@ export function createNewYearGala(
           );
         }
       }
-      uploadSparks();
       return;
     }
 
@@ -2297,8 +2278,6 @@ export function createNewYearGala(
         );
       }
     }
-
-    uploadSparks();
   }
 
   const scheduled: PendingShell[] = [];
@@ -2367,7 +2346,6 @@ export function createNewYearGala(
         1,
       );
     }
-    uploadSparks();
 
     shell.at = liftOff + duration;
     pending.push(shell);
@@ -2416,11 +2394,10 @@ export function createNewYearGala(
     pending.length = 0;
     flashSlot = 0;
     for (const color of u.uNyFlashColor) color.value.setScalar(0);
-    origin.buffer.array.fill(-100);
-    motion.buffer.array.fill(0);
-    colorA.buffer.array.fill(0);
-    colorB.buffer.array.fill(0);
-    dirty = true;
+    sparkCount = overwrite = 0;
+    nextExpiry = Infinity;
+    dirtyStart = capacity;
+    dirtyEnd = 0;
     smoke.clear();
     rings.clear();
     drones.opening();
@@ -2437,7 +2414,6 @@ export function createNewYearGala(
     burst(-12.4 * span, 7.6 + lift, -16.2, 'kamuro', t - 0.72, 1.04, GOLD_COL, KAMURO_END);
     burst(12.8 * span, 8.2 + lift, -17.8, 'willow', t - 0.44, 0.94, IVORY_COL, KAMURO_END);
     burst(15.2 * span, 3.6, -16.8, 'double-pistil', t - 0.24, 0.67, ORIENTAL_JEWELS[0], GOLD_COL);
-    uploadSparks();
 
     nextEvent = t + 1.55;
     ambientBeat = 0;
@@ -2519,6 +2495,8 @@ export function createNewYearGala(
         burst(shell.x, shell.y, shell.z, shell.kind, shell.at, shell.power, shell.primary, shell.secondary);
         audible = true;
       }
+      // Commit once, after all clicks, delayed launches and bursts for this frame.
+      uploadSparks();
       if (audible) sound.playFireworkBurst(0.92);
     },
   };

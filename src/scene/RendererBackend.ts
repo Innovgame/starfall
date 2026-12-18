@@ -1,6 +1,6 @@
 import type { ExperienceAPI, ExperienceCallbacks, SoundEngineAPI } from '../contracts';
 import type { SceneId, ThemeId } from '../types';
-import { Experience } from './Experience';
+import { WebGPUExperience } from './webgpu/WebGPUExperience';
 
 export async function createCinemaExperience(
   canvas: HTMLCanvasElement,
@@ -11,21 +11,18 @@ export async function createCinemaExperience(
     callbacks?: ExperienceCallbacks;
   } = {}
 ): Promise<ExperienceAPI> {
-  if (typeof navigator.gpu?.requestAdapter === 'function') {
-    try {
-      // Three requests the adapter and device. init() verifies the native backend and first render.
-      const { WebGPUExperience } = await import('./webgpu/WebGPUExperience');
-      const experience = new WebGPUExperience(canvas, sound, options);
-      await experience.init();
-      return experience;
-    } catch (error) {
-      console.warn('[Starfall] WebGPU initialization failed, using WebGL2.', error);
-      // A canvas that already acquired a GPU context cannot switch context types.
-      const fresh = canvas.cloneNode(false) as HTMLCanvasElement;
-      canvas.replaceWith(fresh);
-      canvas = fresh;
-    }
+  const native = 'gpu' in navigator && !!navigator.gpu;
+  try {
+    const experience = new WebGPUExperience(canvas, sound, options, !native);
+    await experience.init();
+    return experience;
+  } catch (error) {
+    if (!native) throw error;
+    console.warn('[Starfall] Retrying the same scenes on WebGL2.', error);
+    const fresh = canvas.cloneNode(false) as HTMLCanvasElement;
+    canvas.replaceWith(fresh);
+    const experience = new WebGPUExperience(fresh, sound, options, true);
+    await experience.init();
+    return experience;
   }
-
-  return new Experience(canvas, sound, options);
 }

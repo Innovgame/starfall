@@ -1,33 +1,33 @@
+import { data, particleRows, seeds, stream, seedRows, sprites, starlight, type ParticleBudget } from './ParticleNodes';
 import * as THREE from 'three/webgpu';
 import {
-  abs, atan, cameraPosition, clamp, cos, dot, exp, float, fract, instancedBufferAttribute,
+  abs, atan, cameraPosition, clamp, cos, dot, exp, float, fract, instanceIndex, uniformArray,
   length, max, min, mix, modelViewMatrix, mx_fractal_noise_float, positionWorld,
   pow, select, sin, smoothstep, sqrt, uniform, uv, varying, vec2, vec3, vec4,
-  type ShaderNodeObject,
 } from 'three/tsl';
 import type { SoundEngineAPI } from '../../contracts';
 import type { QualityPreset } from '../../types';
 
-type Expr = ShaderNodeObject<THREE.Node>;
-type UniformNode<T> = ReturnType<typeof uniform<T>>;
+type Expr = THREE.Node<'float'>;
 
 export interface MeteorShowerControls {
-  time: UniformNode<number>;
-  wideSpan: UniformNode<number>;
-  worldPerPixel: UniformNode<number>;
-  flash: UniformNode<number>;
-  shock: UniformNode<number>;
-  transition: UniformNode<number>;
-  shimmer: UniformNode<number>;
-  pointer: UniformNode<THREE.Vector3>;
-  bass: UniformNode<number>;
-  energy: UniformNode<number>;
-  star: UniformNode<THREE.Color>;
-  ribbonA: UniformNode<THREE.Color>;
-  ribbonB: UniformNode<THREE.Color>;
-  uMetFlashPos: Array<UniformNode<THREE.Vector3>>;
-  uMetFlashColor: Array<UniformNode<THREE.Color>>;
-  wishes: Array<UniformNode<THREE.Vector4>>;
+  detail: ParticleBudget;
+  time: THREE.UniformNode<'float'>;
+  wideSpan: THREE.UniformNode<'float'>;
+  worldPerPixel: THREE.UniformNode<'float'>;
+  flash: THREE.UniformNode<'float'>;
+  shock: THREE.UniformNode<'float'>;
+  transition: THREE.UniformNode<'float'>;
+  shimmer: THREE.UniformNode<'float'>;
+  pointer: THREE.UniformNode<'vec3'>;
+  bass: THREE.UniformNode<'float'>;
+  energy: THREE.UniformNode<'float'>;
+  star: THREE.UniformNode<'color'>;
+  ribbonA: THREE.UniformNode<'color'>;
+  ribbonB: THREE.UniformNode<'color'>;
+  uMetFlashPos: Array<THREE.UniformNode<'vec3'>>;
+  uMetFlashColor: Array<THREE.UniformNode<'color'>>;
+  wishes: Array<THREE.UniformNode<'vec4'>>;
 }
 
 export interface MeteorShowerController {
@@ -51,54 +51,13 @@ const NEON_MAGENTA = vec3(0.80, 0.30, 1.0);
 const pulse = (phase: Expr) => sin(phase).mul(0.5).add(0.5);
 const gaussian = (x: Expr) => exp(x.mul(x).negate());
 const polar = (a: Expr, r: Expr, y: Expr) => vec3(cos(a).mul(r), y, sin(a).mul(r));
-const data = (array: THREE.TypedArray, size: number) =>
-  instancedBufferAttribute(new THREE.InstancedBufferAttribute(array, size));
-
-function seeds(count: number) {
-  const values = new Float32Array(count * 4);
-  for (let i = 0; i < values.length; i++) values[i] = Math.random();
-  return data(values, 4);
-}
-
-// Keep default StaticDrawUsage so r174 only uploads when needsUpdate increments version.
-function stream(count: number) {
-  const buffer = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4);
-  return { buffer, node: instancedBufferAttribute(buffer) };
-}
-
-function sprites(name: string, count: number, position: Expr, size: Expr, color: Expr, shape: Expr) {
-  const material = new THREE.SpriteNodeMaterial(ADDITIVE);
-  material.positionNode = position;
-  material.scaleNode = size;
-  material.colorNode = varying(color).mul(shape);
-  const sprite = Object.assign(new THREE.Sprite(material), { count, material });
-  sprite.geometry = sprite.geometry.clone();
-  sprite.name = name;
-  sprite.frustumCulled = false;
-  return sprite;
-}
-
-// Identical optical-bokeh starlight kernel used in the Christmas Tree scene!
-function starlight(diamond: Expr = float(0), blur: Expr = float(0)) {
-  const p = abs(uv().mul(2).sub(1));
-  const r2 = dot(p, p);
-  const halo = exp(r2.mul(-5.2)).mul(0.22).add(exp(r2.mul(-22.0)).mul(0.96));
-  const raysMain = exp(min(p.x, p.y).mul(-38.0)).mul(pow(max(p.x, p.y).oneMinus().max(0), 2));
-  const d1 = abs(p.x.sub(p.y)).mul(0.7071);
-  const d2 = p.x.add(p.y).mul(0.7071);
-  const raysDiag = exp(d1.mul(-42.0)).mul(pow(d2.oneMinus().max(0), 2.4)).mul(0.36);
-  const core = smoothstep(0.035, 0.25, p.x.add(p.y)).oneMinus();
-  const star = mix(halo, halo.mul(0.34).add(core).add(raysMain.mul(0.86)).add(raysDiag), diamond);
-  const disc = smoothstep(0.56, 0.96, r2).oneMinus().mul(0.78).add(gaussian(r2.sub(0.80).mul(11)).mul(0.62));
-  return mix(star, disc.mul(0.16), blur);
-}
 
 // Keep the stellar ridges and the reflected sky on the same curved latitude.
 function galacticLatitude(x: Expr) {
   return float(0.20).add(x.mul(0.30)).sub(x.mul(x).mul(0.18));
 }
 
-function milkyWayRadiance(dir: Expr, u: MeteorShowerControls) {
+function milkyWayRadiance(dir: THREE.Node<'vec3'>, u: MeteorShowerControls) {
   const x = dir.x.div(u.wideSpan.mul(0.32).add(0.68));
   const latitude = dir.y.sub(galacticLatitude(x));
   const clouds = mx_fractal_noise_float(dir.mul(10.4).add(u.time.mul(0.002)), 5, 2.14, 0.54);
@@ -157,7 +116,7 @@ function celestialSky(group: THREE.Group, preset: QualityPreset, u: MeteorShower
   group.add(sky);
 
   const count = Math.round(preset.starfieldCount * 2.5);
-  const s = seeds(count);
+  const { seed: s, batch: starsBatch } = seedRows(count);
   const azimuth = s.x.sub(0.5).mul(3.15);
   const dx = sin(azimuth);
   const dz = cos(azimuth).negate();
@@ -173,7 +132,7 @@ function celestialSky(group: THREE.Group, preset: QualityPreset, u: MeteorShower
   const size = bright.mul(0.56).add(0.18).max(u.worldPerPixel.mul(210));
   const stars = sprites(
     'Milky Way Starfield',
-    count,
+    starsBatch,
     pos,
     size,
     kelvin.mul(twinkle).mul(bright.mul(2.6).add(0.42)).mul(ridge.mul(0.38).add(1)),
@@ -193,12 +152,7 @@ interface MeteorRealmBuffers {
   tint: Float32Array; // r, g, b, heightNorm
 }
 
-const meteorRealmCache = new Map<number, MeteorRealmBuffers>();
-
 function buildMeteorRealm(totalCount: number): MeteorRealmBuffers {
-  const cached = meteorRealmCache.get(totalCount);
-  if (cached) return cached;
-
   let seed = 20260815;
   const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0)) / 4294967296;
   const spread = () => rand() + rand() + rand() - 1.5;
@@ -777,24 +731,23 @@ function buildMeteorRealm(totalCount: number): MeteorRealmBuffers {
     pushParticle(reflX[k] + spread() * 0.05, WATER_Y - 0.05 - dy, reflZ[k] + spread() * 0.08, reflR[k], reflG[k] * 0.92, reflB[k] * 0.92, 5, reflS[k] * 1.12, 0);
   }
 
-  const result: MeteorRealmBuffers = { pos, info, tint };
-  meteorRealmCache.set(totalCount, result);
-  return result;
+  return { pos, info, tint };
 }
 
 function particleMeteorRealm(
   group: THREE.Group,
   preset: QualityPreset,
   u: MeteorShowerControls,
-  meteorIntro: UniformNode<number>,
-  archSpan: UniformNode<number>,
+  meteorIntro: THREE.UniformNode<'float'>,
+  archSpan: THREE.UniformNode<'float'>,
 ) {
   const count = { low: 115000, medium: 145000, high: 175000, ultra: 205000 }[preset.id];
   const realm = buildMeteorRealm(count);
 
-  const basePos = data(realm.pos, 3);
-  const packed = data(realm.info, 4);
-  const tintAttr = data(realm.tint, 4);
+  const batch = particleRows(count, 3, realm.info, u.detail);
+  const basePos = batch.field(0, realm.pos, 3).xyz;
+  const packed = batch.field(1, realm.info, 4);
+  const tintAttr = batch.field(2, realm.tint, 4);
 
   const rnd = packed.x;
   const size = packed.y;
@@ -855,7 +808,7 @@ function particleMeteorRealm(
   const sparkle = pow(pulse(u.shimmer.mul(rnd.add(0.7)).add(phase)), 14);
   const aerial = smoothstep(46.0, 96.0, d);
 
-  let col: Expr = mix(tintAttr.xyz, mix(tintAttr.xyz, HONEY, 0.18), outline.mul(0.30));
+  let col: THREE.Node<'vec3'> = mix(tintAttr.xyz, mix(tintAttr.xyz, HONEY, 0.18), outline.mul(0.30));
   col = mix(col, mix(tintAttr.xyz, u.star, 0.28), diamond);
   col = mix(col, vec3(0.22, 0.46, 0.82), aerial.mul(0.28).mul(diamond.oneMinus()));
 
@@ -901,7 +854,7 @@ function particleMeteorRealm(
 
   const realmSprites = sprites(
     'Particle-Painted Mirror Realm',
-    count,
+    batch,
     pos,
     scale,
     glow,
@@ -918,8 +871,8 @@ function cosmicAtmosphereAndLake(
   group: THREE.Group,
   preset: QualityPreset,
   u: MeteorShowerControls,
-  meteorIntro: UniformNode<number>,
-  archSpan: UniformNode<number>,
+  meteorIntro: THREE.UniformNode<'float'>,
+  archSpan: THREE.UniformNode<'float'>,
 ) {
   const { time } = u;
   const soft = exp(dot(uv().sub(0.5), uv().sub(0.5)).mul(-20));
@@ -997,7 +950,7 @@ function cosmicAtmosphereAndLake(
     band.renderOrder = 2;
 
     const pCount = Math.floor(preset.ribbonParticles * 0.24);
-    const seed = seeds(pCount);
+    const { seed, batch } = seedRows(pCount);
     const lift = fract(seed.x.add(time.mul(seed.y.mul(0.011).add(0.014)).mul(side)));
     const ph = seed.y.mul(390).add(time);
     const off = vec3(sin(ph), cos(ph), sin(seed.x.mul(257))).mul(pow(seed.y, 2.5).mul(0.55).add(0.08));
@@ -1007,7 +960,7 @@ function cosmicAtmosphereAndLake(
       .mul(3400 / Math.max(1, pCount));
     const ribbonDust = sprites(
       side > 0 ? 'Cosmic Cyan Dust' : 'Cosmic Magenta Dust',
-      pCount,
+      batch,
       path(lift, float(0)).add(off),
       pow(seed.z, 2).mul(0.09).add(0.030),
       dust,
@@ -1035,7 +988,7 @@ function cosmicAtmosphereAndLake(
   const willowPool = gaussian(length(p.sub(vec2(5.1, -14.1)).mul(vec2(0.18, 0.16))));
   const edgeFade = smoothstep(55, 118, abs(p.x)).oneMinus().mul(smoothstep(-58, -22, p.y));
 
-  let light: Expr = milkyWayRadiance(ray.normalize(), u)
+  let light: THREE.Node<'vec3'> = milkyWayRadiance(ray.normalize(), u)
     .mul(mirrorFresnel.mul(0.52))
     .add(vec3(0.009, 0.019, 0.048).mul(flicker))
     .add(HONEY.mul(gazeboPool.mul(flicker.mul(0.75).add(0.25)).mul(0.16)))
@@ -1124,21 +1077,21 @@ export function createPerseidMeteorShower(
     .mul(exp(r2.mul(-5.6)).mul(0.55).add(smoothstep(0.88, 1.04, paper).oneMinus().mul(2.1)))
     .add(vec3(1.0, 0.74, 0.22).mul(flame.mul(4.5)));
 
-  for (const lamp of u.wishes) {
-    const age = t.sub(lamp.w);
-    const life = smoothstep(0, 0.38, age).mul(smoothstep(10, 14, age).oneMinus());
-    const lantern = sprites(
-      'Golden Wish Lantern',
-      1,
-      lamp.xyz,
-      life.mul(2.15),
-      vec3(pulse(age.mul(8)).mul(0.16).add(0.90)),
-      shade,
-    );
-    lantern.material.rotationNode = sin(age.mul(1.6)).mul(0.12);
-    lantern.renderOrder = 5;
-    group.add(lantern);
-  }
+  // The same vectors also drive the water reflections.
+  const lamp = uniformArray(u.wishes.map(wish => wish.value), 'vec4' as const).element(instanceIndex);
+  const lampAge = t.sub(lamp.w);
+  const lampLife = smoothstep(0, 0.38, lampAge).mul(smoothstep(10, 14, lampAge).oneMinus());
+  const lantern = sprites(
+    'Golden Wish Lantern',
+    u.wishes.length,
+    lamp.xyz,
+    lampLife.mul(2.15),
+    vec3(pulse(lampAge.mul(8)).mul(0.16).add(0.90)),
+    shade,
+  );
+  lantern.material.rotationNode = sin(lampAge.mul(1.6)).mul(0.12);
+  lantern.renderOrder = 5;
+  group.add(lantern);
 
   const capacity = 88;
   const start = stream(capacity);
@@ -1356,7 +1309,10 @@ export function createPerseidMeteorShower(
         perseid(now);
         next = now + (0.56 + Math.random() * 0.72) * (now < waveUntil ? 0.068 : [0.58, 0.18, 0.056][level]);
       }
+      lantern.visible = false;
       for (const lamp of u.wishes) {
+        if (now - lamp.value.w >= 14) continue;
+        lantern.visible = true;
         lamp.value.y = WATER_Y + 0.16 + Math.min(14, Math.max(0, now - lamp.value.w)) * 0.96;
       }
       for (const light of u.uMetFlashColor) light.value.multiplyScalar(Math.exp(-dt * 3));
